@@ -4,12 +4,14 @@ import json
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Callable, Dict, List, Optional
 
 from nemesis.core.db import LocalDatabase
 from nemesis.security.safety import is_safe_path
 
 MODES = ("allowed", "confirm", "denied")
+_MODE_RANK = {"allowed": 0, "confirm": 1, "denied": 2}
+LOCKED_CAPABILITIES = ("files.delete", "programs.execute")
 
 CAPABILITIES: Dict[str, Dict[str, Any]] = {
     "files.read": {
@@ -77,10 +79,34 @@ def _now_iso() -> str:
 class PermissionManager:
     """Gestionnaire de permissions local : allowed / confirm / denied + historique."""
 
-    def __init__(self, db: LocalDatabase, config: Dict[str, Any]) -> None:
+    def __init__(
+        self,
+        db: LocalDatabase,
+        config: Dict[str, Any],
+        ceilings_provider: Optional[Callable[[], Dict[str, str]]] = None,
+    ) -> None:
         self.db = db
         self.config = config
+        # Plafonds globaux (multi-utilisateurs) : optionnels. Sans fournisseur, comportement v1.0 inchangé.
+        self.ceilings_provider = ceilings_provider
         self.ensure_defaults()
+
+    def _ceiling(self, capability: str) -> Optional[str]:
+        """Plafond global de la capacité. En cas d'erreur ou de valeur invalide : fail-closed ('denied')."""
+        if self.ceilings_provider is None:
+            return None
+        try:
+            ceilings = self.ceilings_provider()
+        except Exception:
+            return "denied"
+        if not isinstance(ceilings, dict):
+            return "denied"
+        if capability not in ceilings:
+            return None
+        value = ceilings.get(capability)
+        if value not in MODES:
+            return "denied"
+        return value
 
     def ensure_defaults(self) -> None:
         for cap, meta in CAPABILITIES.items():
@@ -125,9 +151,14 @@ class PermissionManager:
             raise ValueError(f"Permission inconnue : {capability}")
         if mode not in MODES:
             raise ValueError(f"Niveau de permission invalide : {mode}")
-        if capability in ("files.delete", "programs.execute") and mode != "denied":
+        if capability in LOCKED_CAPABILITIES and mode != "denied":
             raise ValueError(
                 f"La permission '{capability}' reste interdite en v1 (non implémentée pour raisons de sécurité)."
+            )
+        ceiling = self._ceiling(capability)
+        if ceiling is not None and _MODE_RANK[mode] < _MODE_RANK[ceiling]:
+            raise ValueError(
+                f"La permission '{capability}' ne peut pas dépasser le plafond global ({ceiling})."
             )
         clean_scopes: List[str] = []
         for raw in scopes or []:
@@ -156,10 +187,12 @@ class PermissionManager:
         """Retourne 'allowed', 'confirm' ou 'denied'. Le mode le plus restrictif gagne."""
         row = self._row(capability)
         mode = row["mode"]
-        if capability not in CAPABILITIES or mode == "denied":
+        ceiling = self._ceiling(capability)
+        if capability not in CAPABILITIES or capability in LOCKED_CAPABILITIES or mode == "denied" or ceiling == "denied":
             return "denied"
         if override == "deny":
             return "denied"
+        result = mode
         if target_path is not None:
             roots = list(allowed_roots or [])
             for scope in row.get("scopes", []):
@@ -167,8 +200,10 @@ class PermissionManager:
             if roots and not is_safe_path(Path(target_path), roots):
                 return "denied"
         if mode == "confirm" and override == "auto":
-            return "allowed"
-        return mode
+            result = "allowed"
+        if ceiling is not None and _MODE_RANK[ceiling] > _MODE_RANK[result]:
+            result = ceiling
+        return result
 
     def record(self, capability: str, action: str, outcome: str, details: Optional[Dict[str, Any]] = None) -> None:
         self.db.execute(

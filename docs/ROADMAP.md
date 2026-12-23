@@ -45,11 +45,22 @@ Légende : `⬜ non commencé` · `🟡 partiel` · `✅ réalisé / validé` ·
 ## Décisions validées le 23/12/2026
 
 1. **Licence** : AGPL-3.0-or-later conservée.
-2. **Numérotation** : **à préciser** (conserver `1.0.0` comme « socle » ou renuméroter en attendant les critères v1.0 du cahier).
+2. **Numérotation** : le socle historique reste `1.0.0` ; la phase multi-utilisateurs (NEMESIS ADMIN + NEMESIS USER) cible **1.1.0** (décision du 23/12/2026).
 3. **Windows** : x64, Windows 10 1809+ et Windows 11, WebView2 requis.
 4. **IA** : Gemini, Groq, OpenAI-compatible + Ollama local conservé comme option locale facultative ; `none` par défaut ; politique coûts/limites à définir en Phase 1.
 5. **Extensions** : manifeste + permissions déclarées + processus séparé + signature de provenance, limites documentées.
 6. **Mises à jour** : GitHub Releases + manifeste signé + canaux stable/préversion + rollback.
+
+## Décisions validées le 23/12/2026 — phase NEMESIS 1.1.0 (ADMIN + USER)
+
+1. **Comptes locaux NEMESIS** indépendants de Windows : `owner` unique (seul accès ADMIN) et `user`.
+2. **Auth admin** : scrypt + politique + anti-force brute/verrouillage + ré-authentification, **TOTP obligatoire**, **codes de récupération** à usage unique.
+3. **Deux interfaces, deux bundles, deux ponts à liste blanche** dans le même processus ; démarrage sur NEMESIS USER ; raccourci « NEMESIS ADMIN » ; les 11 sections actuelles sont conservées côté ADMIN.
+4. **Stockage** `core/` + `users/<uuid>/`, sauvegarde automatique, migration non destructive, retour arrière documenté.
+5. **Automatisations hors session** autorisées, contrôlables/désactivables par l'administrateur.
+6. **Base admin** : opérations encadrées uniquement, sans SQL libre.
+7. **Protection au repos** : DPAPI pour les secrets + isolation applicative, limites documentées.
+8. **Version cible 1.1.0** ; plan en 7 lots détaillé dans `docs/AUDIT_ET_PLAN_ADMIN_USER.md`.
 
 ## Journal des validations
 
@@ -58,3 +69,4 @@ Légende : `⬜ non commencé` · `🟡 partiel` · `✅ réalisé / validé` ·
 | 23/12/2026 | 0 | Audit et sauvegarde produits | Validation utilisateur attendue |
 | 23/12/2026 | 0 | Audit et décisions validés par l'utilisateur | Recette manuelle en cours avant lancement de la Phase 1 |
 | 23/12/2026 | 19 | Dépôt GitHub public `follyfoliemmanuel-crypto/Nemesis` créé, `main` poussé ; CI verte (`51318328727` : tests noyau, UI, packaging) | Correction préalable : comparaison des chemins normalisés (noms courts 8.3 Windows) dans un test |
+| 23/12/2026 | 1.1 / Lot 1 | Socle CORE identité/rôles/sessions/TOTP/récupération/plafonds/audit livré | 71 tests noyau verts (29 existants + 42 nouveaux) ; bibliothèque non encore branchée à l'application (Lots 2-3) ; `__version__` 1.1.0 |

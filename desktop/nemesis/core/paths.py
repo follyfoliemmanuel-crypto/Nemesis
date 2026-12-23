@@ -47,6 +47,40 @@ def ensure_dirs(root: Path | None = None) -> dict[str, Path]:
     return paths
 
 
+# ---------------------------------------------------------------- multi-utilisateurs (v1.1)
+def core_dir(root: Path | None = None) -> Path:
+    """Dossier global du CORE (comptes, rôles, audit, configuration globale)."""
+    base = root or app_data_dir()
+    return base / "core"
+
+
+def core_db_path(root: Path | None = None) -> Path:
+    return core_dir(root) / "core.db"
+
+
+def core_secrets_path(root: Path | None = None) -> Path:
+    return core_dir(root) / "secrets.json"
+
+
+def users_dir(root: Path | None = None) -> Path:
+    """Racine des profils isolés (un sous-dossier par identifiant de compte)."""
+    base = root or app_data_dir()
+    return base / "users"
+
+
+def user_profile_dir(user_id: str, root: Path | None = None) -> Path:
+    """Dossier d'un profil utilisateur. Refuse tout identifiant ambigu ou hors racine."""
+    clean = str(user_id or "").strip()
+    if (
+        not clean
+        or clean in (".", "..")
+        or any(ch in clean for ch in ("/", "\\", "\x00"))
+        or Path(clean).name != clean
+    ):
+        raise ValueError("Identifiant de profil invalide.")
+    return users_dir(root) / clean
+
+
 def legacy_agent_dir() -> Path | None:
     """Emplacement de l'ancien agent Windows (pour migration des données)."""
     override = os.environ.get("NEMESIS_LEGACY_AGENT_DIR")

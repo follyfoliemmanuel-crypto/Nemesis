@@ -7,7 +7,7 @@
 ; %LOCALAPPDATA%\NEMESIS et ne sont jamais supprimées par la désinstallation.
 
 #ifndef MyAppVersion
-  #define MyAppVersion "1.0.0"
+  #define MyAppVersion "1.1.0"
 #endif
 #define MyAppName "NEMESIS"
 #define MyAppPublisher "Projet NEMESIS (open source AGPL-3.0)"

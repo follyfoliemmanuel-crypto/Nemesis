@@ -10,7 +10,7 @@ Légende : `⬜ non commencé` · `🟡 partiel` · `✅ réalisé / validé` ·
 |---|---|---|---|---|
 | 0 | Audit et sauvegarde | 🟡 | — | [AUDIT_PHASE0.md](AUDIT_PHASE0.md) + sauvegarde vérifiée du 23/12/2026 ; **en attente de validation** |
 | 1 | Spécifications et architecture | 🟡 | v1.0 | Docs socle existantes ; manquent contrats CORE/modules et décisions §20 du cahier |
-| 2 | Socle Desktop | 🟡 | v1.0 | Application, packaging, 11 sections, onboarding ; manque page Modules et états des modules |
+| 2 | Socle Desktop | 🟡 | v1.0 | Application, packaging, 11 sections, onboarding ; manquent page Modules, états des modules et choix explicite des données à la désinstallation |
 | 3 | Stockage local et profils | 🟡 | v1.0 | SQLite WAL, backup/export/wipe ; manquent profils locaux, rétention, stockage extensions |
 | 4 | Sécurité et permissions | 🟡 | v1.0 | 3 états, scopes, confirmations, audit, DPAPI ; manquent autorisations temporaires/révocation, simulation généralisée |
 | 5 | NEMESIS CORE | ⬜ | v1.0 | Planificateur, sélecteur de modules, orchestrateur, superviseur, explicateur, mode sans IA |

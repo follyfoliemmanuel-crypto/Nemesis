@@ -171,6 +171,7 @@ Sorties dans `desktop/dist/` : `NEMESIS\NEMESIS.exe` (PyInstaller `--onedir`), `
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Couches, modules, base de données, flux, décisions techniques |
 | [docs/ROADMAP.md](docs/ROADMAP.md) | Feuille de route officielle : 22 phases, état d'avancement, décisions en attente |
 | [docs/AUDIT_PHASE0.md](docs/AUDIT_PHASE0.md) | Audit Phase 0 : inventaire réel, conformité au cahier des charges, risques, sauvegarde |
+| [docs/RECETTE_MANUEL.md](docs/RECETTE_MANUEL.md) | Recette manuelle guidée : interface, fichiers, règles, permissions, installateur |
 | [docs/API.md](docs/API.md) | API du pont `window.pywebview.api` exposée à l'interface |
 | [docs/PACKAGING.md](docs/PACKAGING.md) | PyInstaller, Inno Setup, checksums, releases, signature |
 | [docs/CLOUD.md](docs/CLOUD.md) | Hub Cloud facultatif, endpoints, configuration, sécurité |

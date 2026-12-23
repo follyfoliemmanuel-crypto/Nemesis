@@ -42,17 +42,18 @@ Légende : `⬜ non commencé` · `🟡 partiel` · `✅ réalisé / validé` ·
 - **v1.6** : Media Manager.
 - **v2.0** : écosystème d'extensions plus complet.
 
-## Décisions en attente (bloquantes pour la Phase 1)
+## Décisions validées le 23/12/2026
 
-1. Licence : confirmer AGPL-3.0 ou choisir MIT / Apache-2.0 / GPL-3.0.
-2. Numérotation : conserver `1.0.0` comme « socle » ou renuméroter en attendant les critères v1.0 du cahier.
-3. Windows supportés et configuration minimale (x64, Windows 10 1809+ / 11, WebView2).
-4. Fournisseurs IA du lancement ; Ollama local conservé ou non ; politique coûts/limites.
-5. Niveau d'isolation des extensions.
-6. Canal officiel des mises à jour (GitHub Releases + manifeste signé).
+1. **Licence** : AGPL-3.0-or-later conservée.
+2. **Numérotation** : **à préciser** (conserver `1.0.0` comme « socle » ou renuméroter en attendant les critères v1.0 du cahier).
+3. **Windows** : x64, Windows 10 1809+ et Windows 11, WebView2 requis.
+4. **IA** : Gemini, Groq, OpenAI-compatible + Ollama local conservé comme option locale facultative ; `none` par défaut ; politique coûts/limites à définir en Phase 1.
+5. **Extensions** : manifeste + permissions déclarées + processus séparé + signature de provenance, limites documentées.
+6. **Mises à jour** : GitHub Releases + manifeste signé + canaux stable/préversion + rollback.
 
 ## Journal des validations
 
 | Date | Phase | Décision | Remarque |
 |---|---|---|---|
 | 23/12/2026 | 0 | Audit et sauvegarde produits | Validation utilisateur attendue |
+| 23/12/2026 | 0 | Audit et décisions validés par l'utilisateur | Recette manuelle en cours avant lancement de la Phase 1 |

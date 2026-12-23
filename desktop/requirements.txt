@@ -1,0 +1,9 @@
+# NEMESIS Desktop — dépendances d'exécution (Python 3.13, Windows x64)
+httpx==0.29.0
+watchdog==7.1.1
+pypdf==7.4.2
+openpyxl==3.1.5
+tzdata==2026.6
+pywebview==6.2.1
+pystray==0.19.5
+pillow==13.0.0

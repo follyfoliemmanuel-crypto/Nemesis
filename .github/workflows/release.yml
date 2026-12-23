@@ -1,0 +1,76 @@
+name: Release Windows
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Construire et publier la release
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+          cache: pip
+          cache-dependency-path: desktop/requirements*.txt
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+          cache-dependency-path: desktop/ui-src/package-lock.json
+
+      - name: Installer les dépendances Python
+        run: python -m pip install -r desktop/requirements.txt -r desktop/requirements-dev.txt
+
+      - name: Installer Inno Setup 6
+        run: choco install innosetup -y --no-progress
+
+      - name: Vérifier que le tag correspond à la version du code
+        shell: powershell
+        run: |
+          $line = Select-String -Path 'desktop\nemesis\__init__.py' -Pattern '__version__\s*=\s*"([^"]+)"' | Select-Object -First 1
+          if (-not $line) { throw 'Version introuvable dans desktop\nemesis\__init__.py' }
+          $version = $line.Matches[0].Groups[1].Value
+          if ("v$version" -ne "${{ github.ref_name }}") {
+            throw "Le tag ${{ github.ref_name }} ne correspond pas à la version du code (v$version)."
+          }
+
+      - name: Installer et compiler l'interface
+        working-directory: desktop/ui-src
+        run: |
+          npm ci
+          npm run build
+
+      - name: Construire l'exécutable et l'installateur (avec tests)
+        shell: powershell
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File desktop\packaging\build.ps1 -SkipUi
+
+      - name: Vérifier l'exécutable (--check)
+        shell: powershell
+        run: |
+          $env:NEMESIS_DATA_DIR = Join-Path $env:RUNNER_TEMP 'nemesis-check'
+          $p = Start-Process -FilePath 'desktop\dist\NEMESIS\NEMESIS.exe' -ArgumentList '--check' -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "NEMESIS --check a échoué (code $($p.ExitCode))" }
+
+      - name: Vérifier les artefacts
+        shell: powershell
+        run: |
+          if (-not (Test-Path 'desktop\dist\SHA256SUMS.txt')) { throw 'SHA256SUMS.txt manquant' }
+          if (-not (Get-ChildItem 'desktop\dist\nemesis-setup-*.exe')) { throw 'Installateur manquant' }
+          Get-Content 'desktop\dist\SHA256SUMS.txt'
+
+      - name: Publier la release GitHub
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          files: |
+            desktop/dist/nemesis-setup-*.exe
+            desktop/dist/SHA256SUMS.txt

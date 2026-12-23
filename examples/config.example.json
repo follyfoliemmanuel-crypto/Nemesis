@@ -1,0 +1,37 @@
+{
+  "version": 1,
+  "assistant_name": "NEMESIS",
+  "onboarding_completed": false,
+  "theme": "dark",
+  "watched_folders": [
+    "C:\\Users\\Utilisateur\\Downloads",
+    "C:\\Users\\Utilisateur\\Documents"
+  ],
+  "categories": {
+    "Documents PDF": [".pdf"],
+    "Images": [".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp", ".svg"],
+    "Vidéos": [".mp4", ".avi", ".mkv", ".mov", ".webm"],
+    "Musique": [".mp3", ".wav", ".flac", ".aac", ".ogg"],
+    "Bureautique": [".doc", ".docx", ".xls", ".xlsx", ".ppt", ".pptx", ".csv", ".txt"],
+    "Archives": [".zip", ".rar", ".7z", ".tar", ".gz"]
+  },
+  "clean_names": true,
+  "detect_duplicates": true,
+  "dry_run_default": true,
+  "auto_organize": false,
+  "ignored_extensions": [".tmp", ".crdownload", ".part", ".opdownload", ".download"],
+  "ignored_prefixes": ["~$", "."],
+  "autostart": false,
+  "ai": {
+    "provider": "none",
+    "model": "",
+    "ollama_url": "http://127.0.0.1:11434"
+  },
+  "services": {
+    "network_access": false,
+    "cloud_enabled": false,
+    "hub_url": "",
+    "check_updates": false,
+    "update_repo": ""
+  }
+}

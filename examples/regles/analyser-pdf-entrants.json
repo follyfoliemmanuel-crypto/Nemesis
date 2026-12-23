@@ -1,0 +1,15 @@
+{
+  "name": "Analyser les nouveaux PDF volumineux",
+  "description": "Produit un rapport d'analyse pour les PDF de plus de 500 Ko arrivant dans Documents.",
+  "trigger_type": "folder.watch",
+  "trigger": { "events": ["created"] },
+  "conditions": {
+    "extensions": [".pdf"],
+    "min_size_bytes": 512000
+  },
+  "action_type": "process_pdf",
+  "action": { "max_pages": 10 },
+  "scope": { "folders": ["C:\\Users\\Utilisateur\\Documents"] },
+  "policy": "inherit",
+  "enabled": false
+}

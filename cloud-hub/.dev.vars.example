@@ -1,0 +1,10 @@
+# Copier ce fichier vers .dev.vars pour le développement local (ne jamais commiter .dev.vars)
+JWT_SECRET=dev-jwt-secret-change-in-production
+AGENT_TOKEN=CHANGE_ME_AT_PAIRING
+HMAC_SECRET=CHANGE_ME_AT_PAIRING
+ADMIN_EMAIL=admin@nemesis.local
+ADMIN_PASSWORD=nemesis-dev-password
+# Optionnel pour l'espace IA et Activepieces (jamais exposés au navigateur)
+GEMINI_API_KEY=
+GROQ_API_KEY=
+WEBHOOK_SECRET=dev-webhook-secret

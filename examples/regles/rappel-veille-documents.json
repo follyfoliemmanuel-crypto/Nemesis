@@ -1,0 +1,12 @@
+{
+  "name": "Rappel du lundi matin",
+  "description": "Notification locale chaque lundi à 9 h (heure de Paris).",
+  "trigger_type": "schedule.cron",
+  "trigger": { "cron": "0 9 * * 1", "timezone": "Europe/Paris" },
+  "conditions": {},
+  "action_type": "notify",
+  "action": { "message": "Pensez à vérifier les documents de la semaine." },
+  "scope": { "folders": [] },
+  "policy": "inherit",
+  "enabled": false
+}

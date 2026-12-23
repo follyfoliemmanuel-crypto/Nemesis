@@ -1,0 +1,16 @@
+{
+  "name": "Trier les PDF des Téléchargements",
+  "description": "Classe les nouveaux PDF déposés dans Téléchargements (noms nettoyés, doublons isolés).",
+  "trigger_type": "folder.watch",
+  "trigger": { "events": ["created", "moved"] },
+  "conditions": { "extensions": [".pdf"] },
+  "action_type": "organize",
+  "action": {
+    "clean_names": true,
+    "detect_duplicates": true,
+    "isolate_duplicates": true
+  },
+  "scope": { "folders": ["C:\\Users\\Utilisateur\\Downloads"] },
+  "policy": "inherit",
+  "enabled": false
+}

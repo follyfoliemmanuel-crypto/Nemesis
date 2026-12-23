@@ -1,0 +1,23 @@
+{
+  "hub_url": "http://localhost:8787",
+  "agent_id": "win-pc-01",
+  "agent_token": "CHANGE_ME_AT_PAIRING",
+  "hmac_secret": "CHANGE_ME_AT_PAIRING",
+  "poll_interval_seconds": 15,
+  "max_backoff_seconds": 120,
+  "dry_run_default": true,
+  "watched_folders": [
+    "~/Downloads"
+  ],
+  "ignored_extensions": [
+    ".tmp",
+    ".crdownload",
+    ".part",
+    ".opdownload",
+    ".download"
+  ],
+  "ignored_prefixes": [
+    "~$",
+    "."
+  ]
+}

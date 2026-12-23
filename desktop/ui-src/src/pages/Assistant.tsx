@@ -4,12 +4,22 @@ import { call } from '../lib/bridge'
 import { errMessage, useApp } from '../lib/app-context'
 import { formatTime } from '../lib/format'
 import type { AiStatus } from '../types'
-import { Alert, Badge, Button, Card, CardTitle, EmptyState, Toggle } from '../components/ui'
+import { Alert, Badge, Button, Card, CardTitle, Toggle } from '../components/ui'
 
 interface ChatItem {
   role: 'user' | 'assistant'
   content: string
   created_at?: string
+}
+
+interface ChatResult {
+  ok: boolean
+  provider?: string | null
+  enabled?: boolean
+  content?: string
+  error?: string
+  external?: boolean
+  external_notice?: string
 }
 
 const SUGGESTIONS = [
@@ -18,23 +28,38 @@ const SUGGESTIONS = [
   "Propose-moi une règle pour classer mes PDF par date.",
 ]
 
+const REASON_HINTS: Record<string, string> = {
+  no_provider: "Aucun fournisseur IA n'est configuré sur cet ordinateur. Le propriétaire de l'installation peut l'activer dans NEMESIS ADMIN.",
+  disabled: 'Le service IA est temporairement désactivé par le propriétaire de l’installation.',
+  permission_denied: 'Autorisez « Services IA externes » et « Accès réseau » dans la page Permissions.',
+  offline: 'Aucune connexion Internet : le fournisseur IA distant est indisponible. Le mode local reste pleinement fonctionnel.',
+  quota_exceeded: "La limite quotidienne d'utilisation de l'IA est atteinte. Réessayez demain.",
+}
+
 export function AssistantPage() {
   const { boot, refresh, notify, navigate } = useApp()
   const ai: AiStatus = boot.ai
   const [messages, setMessages] = useState<ChatItem[]>(() =>
-    (ai.history || []).filter((m) => m.role === 'user' || m.role === 'assistant').map((m) => ({ role: m.role as 'user' | 'assistant', content: m.content, created_at: m.created_at }))
+    (ai.history || [])
+      .filter((m) => m.role === 'user' || m.role === 'assistant')
+      .map((m) => ({ role: m.role as 'user' | 'assistant', content: m.content, created_at: m.created_at }))
   )
   const [input, setInput] = useState('')
   const [sending, setSending] = useState(false)
   const [consent, setConsent] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [savingConsent, setSavingConsent] = useState(false)
   const scrollRef = useRef<HTMLDivElement | null>(null)
 
-  const enabled = ai.provider !== 'none'
-  const external = ai.external
-  const permissionBlocked = external && ai.permission_mode !== 'allowed'
-  const offline = external && !ai.network.online
-  const canSend = enabled && ai.available && !permissionBlocked && (!external || consent) && input.trim().length > 0 && !sending
+  const configured = ai.provider !== 'none' && Boolean(ai.provider)
+  const external = Boolean(ai.external)
+  const needsAck = external && !ai.consent_acknowledged
+  const canSend =
+    configured &&
+    ai.available &&
+    (!external || (ai.consent_acknowledged && consent)) &&
+    input.trim().length > 0 &&
+    !sending
 
   useEffect(() => {
     const el = scrollRef.current
@@ -42,23 +67,38 @@ export function AssistantPage() {
   }, [messages, sending])
 
   const statusHint = useMemo(() => {
-    if (!enabled) return 'IA désactivée'
-    if (!ai.consent_acknowledged) return 'Consentement requis'
-    if (ai.needs_key && !ai.has_key) return 'Clé API manquante'
-    if (!ai.available) return 'À configurer'
-    return external ? 'Fournisseur distant prêt' : 'Modèle local prêt'
-  }, [ai, enabled, external])
+    if (!configured) return 'Non configurée'
+    if (ai.available) return external ? 'Distant prêt' : 'Local prêt'
+    if (ai.reason === 'quota_exceeded') return 'Quota atteint'
+    if (ai.reason === 'permission_denied') return 'Permission requise'
+    if (ai.reason === 'offline') return 'Hors ligne'
+    return 'Indisponible'
+  }, [ai, configured, external])
+
+  const reasonHint = ai.reason ? REASON_HINTS[ai.reason] || ai.message : ai.message
+
+  const acceptConsent = async (value: boolean) => {
+    setSavingConsent(true)
+    try {
+      await call('ai_set_preferences', { consent: value })
+      notify('success', value ? 'Consentement de transmission enregistré.' : 'Consentement retiré.')
+      await refresh()
+    } catch (e) {
+      notify('error', errMessage(e))
+    } finally {
+      setSavingConsent(false)
+    }
+  }
 
   const send = async (textOverride?: string) => {
     const text = (textOverride ?? input).trim()
     if (!text || sending) return
-    if (!canSend && !textOverride) return
-    if (external && !consent) {
-      notify('warning', "Cochez l'autorisation d'envoi au fournisseur distant avant de continuer.")
+    if (!configured || !ai.available) {
+      notify('warning', reasonHint || "L'IA n'est pas disponible pour le moment.")
       return
     }
-    if (external && permissionBlocked) {
-      notify('warning', "Autorisez « Services IA externes » dans la page Permissions.")
+    if (external && (needsAck || !consent)) {
+      notify('warning', "Confirmez explicitement l'envoi de ce message au fournisseur distant.")
       return
     }
     setError(null)
@@ -67,19 +107,21 @@ export function AssistantPage() {
     setMessages((prev) => [...prev, { role: 'user', content: text, created_at: new Date().toISOString() }])
     setSending(true)
     try {
-      const res = await call<{ provider: string; enabled: boolean; content: string }>(
-        'ai_chat',
-        text,
-        history,
-        true
-      )
+      const res = await call<ChatResult>('ai_chat', text, history, external ? consent : true)
+      if (!res || res.ok !== true) {
+        const msg = (res && res.error) || "Le service d'intelligence artificielle est temporairement indisponible."
+        setError(msg)
+        setMessages((prev) => prev.slice(0, -1))
+        setInput(text)
+        notify('warning', msg)
+        return
+      }
       setMessages((prev) => [
         ...prev,
-        { role: 'assistant', content: res.content, created_at: new Date().toISOString() },
+        { role: 'assistant', content: String(res.content ?? ''), created_at: new Date().toISOString() },
       ])
-      if (!res.enabled) {
-        setError("L'IA est désactivée : NEMESIS fonctionne en mode local sans intelligence artificielle.")
-      }
+      if (res.external_notice) setError(null)
+      if (external) setConsent(false)
     } catch (e) {
       const msg = errMessage(e)
       setError(msg)
@@ -122,10 +164,10 @@ export function AssistantPage() {
               <div className="min-w-0">
                 <div className="text-sm font-semibold flex items-center gap-2" style={{ color: 'var(--text-primary)' }}>
                   {boot.config.assistant_name}
-                  <Badge tone={enabled && ai.available ? 'success' : 'neutral'}>{statusHint}</Badge>
+                  <Badge tone={configured && ai.available ? 'success' : 'neutral'}>{statusHint}</Badge>
                 </div>
                 <div className="text-[11.5px] truncate" style={{ color: 'var(--text-secondary)' }}>
-                  {enabled ? `${ai.provider_label} · ${ai.model || 'modèle non défini'}` : 'Assistant local — IA non configurée'}
+                  {configured ? `${ai.provider_label} · ${external ? 'fournisseur distant' : 'modèle local'}` : 'Assistant local — IA non configurée'}
                 </div>
               </div>
             </div>
@@ -142,19 +184,21 @@ export function AssistantPage() {
                   Comment puis-je vous aider ?
                 </div>
                 <p className="text-xs mt-1.5 max-w-md leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
-                  {enabled
+                  {configured && ai.available
                     ? external
                       ? 'Vos messages ne sont envoyés au fournisseur choisi que lorsque vous le confirmez explicitement. Vos fichiers ne sont jamais transmis automatiquement.'
-                      : 'Votre modèle local Ollama répond sans quitter ce PC.'
-                    : 'Activez un fournisseur IA (Ollama local ou service distant) dans la page Intelligence artificielle pour discuter avec NEMESIS.'}
+                      : 'Votre modèle local répond sans quitter ce PC.'
+                    : configured
+                      ? reasonHint
+                      : "L'intelligence artificielle n'est pas encore configurée sur cet ordinateur. Le mode local reste entièrement fonctionnel sans elle."}
                 </p>
-                {enabled && (
+                {configured && ai.available && (
                   <div className="flex flex-wrap justify-center gap-2 mt-4 max-w-lg">
                     {SUGGESTIONS.map((suggestion) => (
                       <button
                         key={suggestion}
                         type="button"
-                        onClick={() => { setInput(suggestion) }}
+                        onClick={() => setInput(suggestion)}
                         className="text-left text-[12px] rounded-xl px-3 py-2 transition-colors"
                         style={{ background: 'var(--bg-elevated)', border: '1px solid var(--border-subtle)', color: 'var(--text-secondary)', cursor: 'pointer' }}
                       >
@@ -220,24 +264,45 @@ export function AssistantPage() {
                 <Alert tone="warning" title="Information">{error}</Alert>
               </div>
             )}
-            {!enabled ? (
+            {!configured ? (
               <div className="flex flex-col sm:flex-row items-center justify-between gap-3 rounded-xl px-4 py-3" style={{ background: 'var(--bg-elevated)', border: '1px solid var(--border-subtle)' }}>
                 <div className="text-xs" style={{ color: 'var(--text-secondary)' }}>
-                  L'IA est désactivée. Le mode local reste entièrement fonctionnel sans elle.
+                  L'IA n'est pas configurée sur cet ordinateur. Le mode local reste entièrement fonctionnel sans elle.
                 </div>
-                <Button variant="primary" icon={Sparkles} onClick={() => navigate('ai')}>
-                  Configurer l'IA
+                <Button icon={Sparkles} onClick={() => navigate('ai')}>Voir l'état de l'IA</Button>
+              </div>
+            ) : !ai.available ? (
+              <div className="flex flex-col sm:flex-row items-center justify-between gap-3 rounded-xl px-4 py-3" style={{ background: 'var(--warning-soft)', border: '1px solid color-mix(in srgb, var(--warning) 30%, transparent)' }}>
+                <div className="text-xs" style={{ color: 'var(--text-secondary)' }}>{reasonHint}</div>
+                <Button icon={Settings} onClick={() => navigate(ai.reason === 'permission_denied' ? 'permissions' : 'ai')}>
+                  {ai.reason === 'permission_denied' ? 'Ouvrir les permissions' : "Voir l'état de l'IA"}
                 </Button>
               </div>
             ) : (
               <>
-                {external && (
+                {external && needsAck && (
+                  <div className="mb-3 rounded-xl px-3.5 py-3" style={{ background: 'var(--warning-soft)', border: '1px solid color-mix(in srgb, var(--warning) 30%, transparent)' }}>
+                    <div className="text-[12px] font-semibold mb-1.5" style={{ color: 'var(--text-primary)' }}>
+                      Consentement de transmission requis
+                    </div>
+                    <div className="text-[12px] leading-relaxed mb-2" style={{ color: 'var(--text-secondary)' }}>
+                      {ai.disclosure || `Vos messages seront transmis à ${ai.provider_label}. NEMESIS n'envoie jamais vos fichiers automatiquement.`}
+                    </div>
+                    <label className="flex items-start gap-2 cursor-pointer text-[12px] leading-snug" style={{ color: 'var(--text-secondary)' }}>
+                      <input type="checkbox" className="mt-0.5" checked={ai.consent_acknowledged} disabled={savingConsent} onChange={(event) => void acceptConsent(event.target.checked)} />
+                      <span>
+                        J'ai lu la notice et j'accepte que mes messages soient transmis à <strong style={{ color: 'var(--text-primary)' }}>{ai.provider_label}</strong>.
+                      </span>
+                    </label>
+                  </div>
+                )}
+                {external && ai.consent_acknowledged && (
                   <label className="flex items-start gap-2.5 mb-3 cursor-pointer select-none">
                     <div className="mt-0.5">
                       <Toggle checked={consent} onChange={setConsent} label="Autoriser l'envoi au fournisseur distant" />
                     </div>
                     <span className="text-[12px] leading-snug" style={{ color: 'var(--text-secondary)' }}>
-                      J'accepte que ce message (et les précédents de la conversation) soit envoyé à{' '}
+                      Pour ce message : j'accepte que ce message (et les précédents de la conversation) soit envoyé à{' '}
                       <strong style={{ color: 'var(--text-primary)' }}>{ai.provider_label}</strong>. Aucun fichier n'est transmis automatiquement.
                     </span>
                   </label>
@@ -246,7 +311,7 @@ export function AssistantPage() {
                   <textarea
                     className="textarea resize-none"
                     rows={2}
-                    placeholder={enabled ? `Écrivez à ${boot.config.assistant_name}…` : "L'IA est désactivée"}
+                    placeholder={`Écrivez à ${boot.config.assistant_name}…`}
                     value={input}
                     onChange={(event) => setInput(event.target.value)}
                     onKeyDown={(event) => {
@@ -275,26 +340,28 @@ export function AssistantPage() {
         <Card>
           <CardTitle title="Confidentialité & IA" subtitle="Ce qui est partagé, et seulement quand vous le décidez." icon={ShieldAlert} />
           <div className="space-y-3">
-            {external ? (
-              <Alert tone={ai.permission_mode === 'allowed' ? 'warning' : 'info'} title="Données transmises au fournisseur distant">
-                {ai.disclosure}
-              </Alert>
-            ) : enabled ? (
-              <Alert tone="success" title="Modèle local Ollama">
-                Les messages sont traités sur votre machine via {ai.ollama_url}. Aucune donnée ne quitte ce PC.
-              </Alert>
-            ) : (
+            {!configured ? (
               <Alert tone="success" title="Aucune IA active">
                 Aucune requête n'est effectuée. NEMESIS fonctionne localement pour le tri, les règles, les rapports PDF/Excel et la surveillance des dossiers.
               </Alert>
+            ) : external ? (
+              <Alert tone={ai.available ? 'warning' : 'info'} title="Fournisseur distant">
+                {ai.disclosure || `Le texte de vos messages est transmis à ${ai.provider_label}. NEMESIS n'envoie jamais vos fichiers automatiquement.`}
+              </Alert>
+            ) : (
+              <Alert tone="success" title="Modèle local">
+                Les messages sont traités sur votre machine. Aucune donnée ne quitte ce PC.
+              </Alert>
             )}
             <div className="space-y-2 text-[12.5px]" style={{ color: 'var(--text-secondary)' }}>
-              <div className="flex items-center justify-between gap-2">
-                <span>Permission « Services IA externes »</span>
-                <Badge tone={ai.permission_mode === 'allowed' ? 'success' : ai.permission_mode === 'confirm' ? 'warning' : 'danger'}>
-                  {ai.permission_mode === 'allowed' ? 'Autorisée' : ai.permission_mode === 'confirm' ? 'Confirmation' : 'Refusée'}
-                </Badge>
-              </div>
+              {configured && (
+                <div className="flex items-center justify-between gap-2">
+                  <span>Permission « Services IA externes »</span>
+                  <Badge tone={ai.permission_mode === 'allowed' ? 'success' : ai.permission_mode === 'confirm' ? 'warning' : 'danger'}>
+                    {ai.permission_mode === 'allowed' ? 'Autorisée' : ai.permission_mode === 'confirm' ? 'Confirmation' : 'Refusée'}
+                  </Badge>
+                </div>
+              )}
               <div className="flex items-center justify-between gap-2">
                 <span>Connexion Internet</span>
                 <Badge tone={ai.network.online ? 'info' : 'neutral'}>{ai.network.online ? 'Disponible' : 'Hors ligne'}</Badge>
@@ -303,26 +370,23 @@ export function AssistantPage() {
                 <span>Mémoire locale des conversations</span>
                 <Badge tone={ai.memory_enabled ? 'violet' : 'neutral'}>{ai.memory_enabled ? 'Activée' : 'Désactivée'}</Badge>
               </div>
-              {ai.needs_key && (
+              {configured && (
                 <div className="flex items-center justify-between gap-2">
-                  <span>Clé API (chiffrée DPAPI)</span>
-                  <Badge tone={ai.has_key ? 'success' : 'warning'}>{ai.has_key ? 'Enregistrée' : 'Absente'}</Badge>
+                  <span>Consentement de transmission</span>
+                  <Badge tone={!external || ai.consent_acknowledged ? 'success' : 'warning'}>
+                    {!external ? 'Sans objet' : ai.consent_acknowledged ? 'Donné' : 'Requis'}
+                  </Badge>
                 </div>
               )}
             </div>
-            {offline && external && (
-              <Alert tone="info" title="Hors ligne">
-                Le fournisseur distant est indisponible pour le moment. Le mode local reste pleinement fonctionnel.
-              </Alert>
-            )}
-            {permissionBlocked && external && (
-              <Alert tone="warning" title="Permission refusée">
-                Autorisez « Services IA externes » et « Accès réseau » dans la page Permissions pour utiliser ce fournisseur.
+            {configured && !ai.available && (
+              <Alert tone="info" title="IA indisponible">
+                {reasonHint}
               </Alert>
             )}
             <div className="flex flex-wrap gap-2">
-              <Button icon={Settings} onClick={() => navigate('ai')}>Configurer l'IA</Button>
-              <Button variant="ghost" icon={BrainCircuit} onClick={() => navigate('permissions')}>Voir les permissions</Button>
+              <Button icon={BrainCircuit} onClick={() => navigate('ai')}>État de l'IA & préférences</Button>
+              <Button variant="ghost" icon={Settings} onClick={() => navigate('permissions')}>Voir les permissions</Button>
             </div>
           </div>
         </Card>

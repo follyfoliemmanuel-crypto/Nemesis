@@ -1,10 +1,5 @@
 import { useEffect, useState } from 'react'
 import {
-  AlertTriangle,
-  Archive,
-  Database,
-  Download,
-  FileJson,
   FolderCog,
   FolderOpen,
   FolderPlus,
@@ -16,22 +11,19 @@ import {
   Settings as SettingsIcon,
   ShieldAlert,
   Sun,
-  Trash2,
-  Upload,
   UserRound,
   X,
 } from 'lucide-react'
 import { call } from '../lib/bridge'
 import { errMessage, useApp } from '../lib/app-context'
-import { usePickFile, usePickFolder } from '../lib/actions'
+import { usePickFolder } from '../lib/actions'
 import { formatDateTime } from '../lib/format'
-import type { AboutInfo, ThemeMode } from '../types'
-import { Alert, Badge, Button, Card, CardTitle, Field, IconButton, Modal, SwitchRow, Toggle } from '../components/ui'
+import type { ThemeMode } from '../types'
+import { Alert, Badge, Button, Card, CardTitle, Field, IconButton, SwitchRow } from '../components/ui'
 
 export function SettingsPage() {
   const { boot, refresh, notify, setTheme, navigate } = useApp()
   const pickFolder = usePickFolder()
-  const pickFile = usePickFile()
   const cfg = boot.config
   const [name, setName] = useState(cfg.assistant_name)
   const [busy, setBusy] = useState<string | null>(null)
@@ -39,14 +31,9 @@ export function SettingsPage() {
   const [cleanNames, setCleanNames] = useState(cfg.clean_names)
   const [detectDuplicates, setDetectDuplicates] = useState(cfg.detect_duplicates)
   const [dryRunDefault, setDryRunDefault] = useState(cfg.dry_run_default)
-  const [events, setEvents] = useState<string[]>(['created', 'moved'])
-  const [about, setAbout] = useState<AboutInfo | null>(null)
-  const [lastExport, setLastExport] = useState<{ label: string; path: string } | null>(null)
-  const [restorePath, setRestorePath] = useState<string | null>(null)
-  const [wipeOpen, setWipeOpen] = useState(false)
-  const [wipeText, setWipeText] = useState('')
-  const [keepConfig, setKeepConfig] = useState(true)
-  const [keepReports, setKeepReports] = useState(false)
+  const [events, setEvents] = useState<string[]>(
+    cfg.watcher_events && cfg.watcher_events.length ? cfg.watcher_events : ['created', 'moved']
+  )
 
   useEffect(() => {
     setName(cfg.assistant_name)
@@ -54,13 +41,15 @@ export function SettingsPage() {
     setCleanNames(cfg.clean_names)
     setDetectDuplicates(cfg.detect_duplicates)
     setDryRunDefault(cfg.dry_run_default)
-  }, [cfg.assistant_name, cfg.auto_organize, cfg.clean_names, cfg.detect_duplicates, cfg.dry_run_default])
-
-  useEffect(() => {
-    void call<AboutInfo>('get_about')
-      .then((info) => setAbout(info))
-      .catch(() => undefined)
-  }, [boot.app.version])
+    if (cfg.watcher_events && cfg.watcher_events.length) setEvents(cfg.watcher_events)
+  }, [
+    cfg.assistant_name,
+    cfg.auto_organize,
+    cfg.clean_names,
+    cfg.detect_duplicates,
+    cfg.dry_run_default,
+    cfg.watcher_events,
+  ])
 
   const saveName = async () => {
     setBusy('name')
@@ -148,59 +137,6 @@ export function SettingsPage() {
     }
   }
 
-  const runDataAction = async (key: string, label: string, method: string) => {
-    setBusy(key)
-    try {
-      const res = await call<{ ok: boolean; path: string; name: string }>(method)
-      setLastExport({ label, path: res.path })
-      notify('success', `${label} : ${res.name}`)
-      await refresh()
-    } catch (e) {
-      notify('error', errMessage(e))
-    } finally {
-      setBusy(null)
-    }
-  }
-
-  const chooseRestore = async () => {
-    const path = await pickFile()
-    if (path) setRestorePath(path)
-  }
-
-  const doRestore = async () => {
-    if (!restorePath) return
-    setBusy('restore')
-    try {
-      await call('restore_config', restorePath)
-      notify('success', 'Configuration restaurée. Une sauvegarde de l’ancienne configuration a été créée.')
-      setRestorePath(null)
-      await refresh()
-    } catch (e) {
-      notify('error', errMessage(e))
-    } finally {
-      setBusy(null)
-    }
-  }
-
-  const doWipe = async () => {
-    if (wipeText.trim().toUpperCase() !== 'EFFACER') {
-      notify('warning', 'Saisissez EFFACER pour confirmer.')
-      return
-    }
-    setBusy('wipe')
-    try {
-      await call('wipe_local_data', 'EFFACER', keepConfig, keepReports)
-      notify('success', 'Données locales effacées. Une sauvegarde de sécurité a été conservée.')
-      setWipeOpen(false)
-      setWipeText('')
-      await refresh()
-    } catch (e) {
-      notify('error', errMessage(e))
-    } finally {
-      setBusy(null)
-    }
-  }
-
   const restartOnboarding = async () => {
     setBusy('onboarding')
     try {
@@ -211,14 +147,6 @@ export function SettingsPage() {
       notify('error', errMessage(e))
     } finally {
       setBusy(null)
-    }
-  }
-
-  const openFolder = async (kind: string) => {
-    try {
-      await call('open_data_folder', kind)
-    } catch (e) {
-      notify('error', errMessage(e))
     }
   }
 
@@ -371,43 +299,6 @@ export function SettingsPage() {
               disabled={busy === 'autostart'}
             />
           </Card>
-
-          <Card>
-            <CardTitle title="Données, sauvegardes & restauration" subtitle="Tout est stocké localement dans votre dossier de données NEMESIS." icon={Database} />
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-              <Button icon={Download} loading={busy === 'export'} onClick={() => void runDataAction('export', 'Export des données', 'export_data')}>
-                Exporter les données (JSON)
-              </Button>
-              <Button icon={FileJson} loading={busy === 'exportConfig'} onClick={() => void runDataAction('exportConfig', 'Export de la configuration', 'export_config')}>
-                Exporter la configuration
-              </Button>
-              <Button icon={Archive} loading={busy === 'backup'} onClick={() => void runDataAction('backup', 'Sauvegarde de la base', 'backup_database')}>
-                Sauvegarder la base locale
-              </Button>
-              <Button icon={Upload} loading={busy === 'restore'} onClick={() => void chooseRestore()}>
-                Restaurer une configuration…
-              </Button>
-            </div>
-            {lastExport && (
-              <div className="mt-3">
-                <Alert tone="success" title={`${lastExport.label} créé localement`}>
-                  <div className="font-mono-code text-[11px] break-all mt-1" style={{ color: 'var(--text-secondary)' }}>{lastExport.path}</div>
-                  <div className="mt-2">
-                    <Button size="sm" variant="ghost" icon={FolderOpen} onClick={() => void openFolder('exports')}>Ouvrir le dossier des exports</Button>
-                  </div>
-                </Alert>
-              </div>
-            )}
-            <div className="hint mt-3">
-              Les exports ne contiennent aucun secret (clés API et jetons restent dans le coffre chiffré DPAPI et ne sont jamais exportés).
-            </div>
-            <div className="flex flex-wrap gap-2 mt-3">
-              <Button size="sm" variant="ghost" icon={FolderOpen} onClick={() => void openFolder('root')}>Dossier de données</Button>
-              <Button size="sm" variant="ghost" icon={FolderOpen} onClick={() => void openFolder('backups')}>Sauvegardes</Button>
-              <Button size="sm" variant="ghost" icon={FolderOpen} onClick={() => void openFolder('logs')}>Journaux</Button>
-              <Button size="sm" variant="ghost" icon={FolderOpen} onClick={() => void openFolder('reports')}>Rapports</Button>
-            </div>
-          </Card>
         </div>
 
         <div className="xl:col-span-5 space-y-4">
@@ -428,18 +319,15 @@ export function SettingsPage() {
               ))}
             </div>
             <div className="mt-4 rounded-xl p-3" style={{ background: 'var(--bg-elevated)', border: '1px solid var(--border-subtle)' }}>
-              <div className="text-[11px] font-semibold uppercase tracking-wide mb-1.5" style={{ color: 'var(--text-muted)' }}>Emplacements locaux</div>
-              <div className="space-y-1.5 text-[11px] font-mono-code break-all" style={{ color: 'var(--text-secondary)' }}>
-                <div>Données : {boot.app.data_dir}</div>
-                <div>Base : {boot.app.db_path}</div>
-                <div>Config : {boot.app.config_path}</div>
+              <div className="text-[11px] font-semibold uppercase tracking-wide mb-1.5" style={{ color: 'var(--text-muted)' }}>Dossier local du profil</div>
+              <div className="text-[11px] font-mono-code break-all" style={{ color: 'var(--text-secondary)' }}>
+                {boot.app.data_dir}
+              </div>
+              <div className="hint mt-1.5">
+                Les exports, sauvegardes, vérifications d'intégrité et l'effacement des données locales sont des opérations
+                d'administration réalisées depuis NEMESIS ADMIN par le propriétaire de l'installation.
               </div>
             </div>
-            {about && (
-              <div className="hint mt-3">
-                Dossier de données vérifié · {Object.keys(about.paths).length} emplacement(s) local(aux).
-              </div>
-            )}
             <div className="mt-4 flex flex-wrap gap-2">
               <Button size="sm" icon={SettingsIcon} loading={busy === 'onboarding'} onClick={() => void restartOnboarding()}>
                 Relancer l'assistant de configuration
@@ -448,110 +336,23 @@ export function SettingsPage() {
           </Card>
 
           <Card>
-            <CardTitle title="Mode local & mode connecté" subtitle="Rappel de l'architecture." icon={HardDrive} />
+            <CardTitle title="Mode local & services facultatifs" subtitle="Rappel de l'architecture." icon={HardDrive} />
             <div className="space-y-3">
               <Alert tone="success" title="Mode local (toujours actif)">
-                Aucun compte, aucun serveur central, aucune connexion obligatoire. Fichiers, règles, historique, rapports et base SQLite restent sur ce PC.
+                Aucun compte, aucun mot de passe, aucun serveur central. Fichiers, règles, historique, rapports et base SQLite restent sur ce PC.
               </Alert>
-              <Alert tone="info" title="Mode connecté (facultatif)">
-                IA distante, Hub Cloud, sauvegarde distante, tâches distantes et mises à jour ne s'activent que si vous les autorisez explicitement dans IA, Services et Permissions.
+              <Alert tone="info" title="Services facultatifs">
+                IA, Hub Cloud et mises à jour sont configurés globalement par le propriétaire dans NEMESIS ADMIN. Vous gardez le contrôle
+                de vos permissions personnelles et de vos préférences IA.
               </Alert>
               <div className="flex flex-wrap gap-2">
                 <Button size="sm" icon={ShieldAlert} onClick={() => navigate('permissions')}>Permissions</Button>
-                <Button size="sm" icon={Upload} onClick={() => navigate('services')}>Services et extensions</Button>
+                <Button size="sm" onClick={() => navigate('services')}>Services et extensions</Button>
               </div>
-            </div>
-          </Card>
-
-          <Card style={{ borderColor: 'color-mix(in srgb, var(--danger) 32%, transparent)' }}>
-            <CardTitle
-              title="Zone sensible"
-              subtitle="Efface uniquement les données locales NEMESIS. Vos fichiers personnels ne sont jamais supprimés par cette action."
-              icon={AlertTriangle}
-            />
-            <div className="rounded-xl p-3.5" style={{ background: 'var(--danger-soft)', border: '1px solid color-mix(in srgb, var(--danger) 26%, transparent)' }}>
-              <div className="text-[12.5px] leading-relaxed" style={{ color: 'var(--text-primary)' }}>
-                L'effacement supprime le journal, les règles, les lots, les confirmations et les rapports locaux. Une sauvegarde de la base est
-                créée automatiquement avant l'effacement. Les clés API sont supprimées si vous réinitialisez la configuration.
-              </div>
-              <Button variant="danger" icon={Trash2} className="mt-3" onClick={() => { setWipeText(''); setWipeOpen(true) }}>
-                Effacer les données locales…
-              </Button>
             </div>
           </Card>
         </div>
       </div>
-
-      {restorePath && (
-        <Modal
-          title="Restaurer cette configuration ?"
-          subtitle="La configuration actuelle sera sauvegardée automatiquement avant remplacement."
-          onClose={() => setRestorePath(null)}
-          size="sm"
-          footer={
-            <>
-              <Button variant="ghost" onClick={() => setRestorePath(null)} disabled={busy === 'restore'}>Annuler</Button>
-              <Button variant="primary" icon={Upload} loading={busy === 'restore'} onClick={() => void doRestore()}>Restaurer la configuration</Button>
-            </>
-          }
-        >
-          <div className="rounded-xl px-3.5 py-3 font-mono-code text-[11.5px] break-all" style={{ background: 'var(--bg-elevated)', border: '1px solid var(--border-subtle)', color: 'var(--text-primary)' }}>
-            {restorePath}
-          </div>
-          <div className="hint mt-3">
-            Seules les clés de configuration connues sont reprises. Les clés API et secrets ne sont jamais lus depuis un fichier importé.
-          </div>
-        </Modal>
-      )}
-
-      {wipeOpen && (
-        <Modal
-          title="Effacer les données locales NEMESIS"
-          subtitle="Action irréversible pour le journal, les règles et les rapports (hors sauvegarde de sécurité créée avant)."
-          onClose={() => setWipeOpen(false)}
-          size="md"
-          footer={
-            <>
-              <Button variant="ghost" onClick={() => setWipeOpen(false)} disabled={busy === 'wipe'}>Annuler</Button>
-              <Button variant="danger" icon={Trash2} loading={busy === 'wipe'} disabled={wipeText.trim().toUpperCase() !== 'EFFACER'} onClick={() => void doWipe()}>
-                Effacer définitivement
-              </Button>
-            </>
-          }
-        >
-          <div className="space-y-4">
-            <Alert tone="danger" title="Vos fichiers personnels ne sont pas concernés">
-              Cette action n'efface que la base locale NEMESIS, les journaux, les rapports et les exports. Aucun fichier de vos dossiers surveillés n'est supprimé.
-            </Alert>
-            <div className="space-y-2">
-              <div className="flex items-center justify-between gap-3 rounded-xl px-3.5 py-3" style={{ background: 'var(--bg-elevated)', border: '1px solid var(--border-subtle)' }}>
-                <div>
-                  <div className="text-[12.5px] font-medium" style={{ color: 'var(--text-primary)' }}>Conserver la configuration</div>
-                  <div className="text-[11px]" style={{ color: 'var(--text-secondary)' }}>Dossiers surveillés, nom, thème et préférences sont conservés.</div>
-                </div>
-                <Toggle checked={keepConfig} onChange={setKeepConfig} label="Conserver la configuration" />
-              </div>
-              <div className="flex items-center justify-between gap-3 rounded-xl px-3.5 py-3" style={{ background: 'var(--bg-elevated)', border: '1px solid var(--border-subtle)' }}>
-                <div>
-                  <div className="text-[12.5px] font-medium" style={{ color: 'var(--text-primary)' }}>Conserver les rapports générés</div>
-                  <div className="text-[11px]" style={{ color: 'var(--text-secondary)' }}>Les rapports Markdown/TXT du dossier reports restent sur le disque.</div>
-                </div>
-                <Toggle checked={keepReports} onChange={setKeepReports} label="Conserver les rapports" />
-              </div>
-            </div>
-            <Field label="Saisissez EFFACER pour confirmer" hint="Cette seconde confirmation empêche tout effacement accidentel.">
-              <input
-                className="input font-mono-code uppercase"
-                value={wipeText}
-                onChange={(event) => setWipeText(event.target.value)}
-                placeholder="EFFACER"
-                autoFocus
-              />
-            </Field>
-            <div className="hint">Dernière activité connue : {boot.dashboard.total_events} événement(s) · {boot.rules.length} règle(s).</div>
-          </div>
-        </Modal>
-      )}
     </div>
   )
 }

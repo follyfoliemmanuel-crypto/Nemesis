@@ -13,26 +13,22 @@ export type PageId =
   | 'settings'
   | 'services'
 
+/** Informations d'application exposées à NEMESIS USER (assainies par le pont). */
 export interface AppInfo {
   name: string
   version: string
   data_dir: string
-  config_path: string
-  db_path: string
   platform: string
-  debug: boolean
 }
 
 export interface NetworkStatus {
   online: boolean
-  checked_at: number | null
+  checked_at?: number | null
   mode: 'local' | 'connected'
 }
 
+/** Préférences IA personnelles du profil : jamais de fournisseur, modèle, URL ou clé. */
 export interface AiConfig {
-  provider: string
-  model: string
-  ollama_url: string
   consent_acknowledged: boolean
   memory_enabled: boolean
 }
@@ -43,23 +39,16 @@ export interface AppConfig {
   onboarding_completed: boolean
   theme: ThemeMode
   watched_folders: string[]
-  categories: Record<string, string[]>
+  categories?: Record<string, string[]>
   clean_names: boolean
   detect_duplicates: boolean
   dry_run_default: boolean
   auto_organize: boolean
-  ignored_extensions: string[]
-  ignored_prefixes: string[]
+  ignored_extensions?: string[]
+  ignored_prefixes?: string[]
   autostart: boolean
+  watcher_events?: string[]
   ai: AiConfig
-  services: {
-    network_access: boolean
-    cloud_enabled: boolean
-    hub_url: string
-    agent_id?: string
-    check_updates: boolean
-    update_repo: string
-  }
 }
 
 export interface ActivityLog {
@@ -158,79 +147,42 @@ export interface ActivityPayload {
   confirmations: Confirmation[]
 }
 
-export interface AiProviderInfo {
-  id: string
-  label: string
-  description: string
-  external: boolean
-  needs_key: boolean
-  default_model: string
+export interface AiHistoryItem {
+  role: 'user' | 'assistant' | string
+  content: string
+  created_at?: string
 }
 
+/** Statut IA assaini : aucune clé, aucun modèle, aucune URL, aucun fournisseur configurable. */
 export interface AiStatus {
   provider: string
   provider_label: string
-  model: string
-  ollama_url: string
-  has_key: boolean
-  consent_acknowledged: boolean
-  memory_enabled: boolean
   available: boolean
+  reason: string | null
+  message: string
   external: boolean
-  needs_key: boolean
+  consent_acknowledged: boolean
+  needs_consent: boolean
+  memory_enabled: boolean
   disclosure: string
-  providers: AiProviderInfo[]
   permission_mode: PermissionMode
   network: NetworkStatus
-  history: Array<{ id: number; role: string; content: string; provider: string; created_at: string }>
+  history: AiHistoryItem[]
 }
 
-export interface CloudStatus {
-  cloud_enabled: boolean
-  hub_url: string
-  agent_id: string
-  configured: boolean
-  has_token: boolean
-  has_hmac: boolean
-  network_permission: PermissionMode
+/** État des services exposé à NEMESIS USER (lecture seule, aucune configuration). */
+export interface UserServicesStatus {
+  cloud: { available: boolean; online: boolean }
+  ai: {
+    available: boolean
+    external: boolean
+    provider_label: string | null
+    reason: string | null
+    message: string | null
+  }
   network: NetworkStatus
-  last_sync_at: number | null
-  last_error: string | null
-  last_auth_error: string | null
-  check_updates: boolean
-  update_repo: string
-  disclosure: string
-}
-
-export interface UpdateInfo {
-  enabled?: boolean
-  repo?: string
-  current_version?: string
-  latest?: {
-    current_version: string
-    latest_version: string
-    update_available: boolean
-    release: {
-      repo: string
-      tag: string
-      name: string
-      notes: string
-      published_at: string
-      html_url: string
-      assets: Array<{ name: string; size: number; url: string }>
-    }
-    installer: { name: string; size: number; url: string } | null
-    checksums_asset_name: string | null
-    checksums: Record<string, string>
-  } | null
-}
-
-export interface ServicesStatus {
-  cloud: CloudStatus
-  ai: AiStatus
-  network: NetworkStatus
-  update: UpdateInfo
-  app: AppInfo
+  update: { enabled: boolean; update_available: boolean }
+  app: { name: string | null; version: string | null }
 }
 
 export interface DashboardData {
@@ -259,8 +211,8 @@ export interface DashboardData {
   recent_runs: RuleRun[]
   network: NetworkStatus
   watcher: { mode: string; watched_folders: string[] }
-  ai: { provider: string; provider_label: string; available: boolean }
-  cloud: { enabled: boolean; configured: boolean; online: boolean }
+  ai: { provider: string | null; provider_label: string | null; available: boolean }
+  cloud: { available: boolean; online: boolean }
 }
 
 export interface Bootstrap {
@@ -275,7 +227,7 @@ export interface Bootstrap {
   rules: Rule[]
   confirmations: Confirmation[]
   ai: AiStatus
-  services: CloudStatus
+  services: UserServicesStatus
   activity: ActivityPayload
 }
 
@@ -290,7 +242,6 @@ export interface AboutInfo {
   app: AppInfo
   autostart_enabled: boolean
   license: string
-  paths: Record<string, string>
 }
 
 export interface OzToast {

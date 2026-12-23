@@ -431,11 +431,6 @@ export function FilesPage() {
               title="Rapports générés"
               subtitle="Rapports Markdown/TXT stockés localement."
               icon={FileSpreadsheet}
-              action={
-                <Button size="sm" variant="ghost" icon={FolderOpen} onClick={() => void call('open_data_folder', 'reports').catch((e) => notify('error', errMessage(e)))}>
-                  Ouvrir
-                </Button>
-              }
             />
             {reports.length === 0 ? (
               <EmptyState

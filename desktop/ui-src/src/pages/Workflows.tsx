@@ -200,8 +200,8 @@ export function WorkflowsPage() {
             <div className="flex flex-wrap gap-2 mt-3">
               <Badge tone="violet" icon={FolderTree}>{folders.length} dossier(s) surveillé(s)</Badge>
               <Badge tone="info" icon={ListChecks}>{boot.rules.length} règle(s) existante(s)</Badge>
-              <Badge tone={boot.ai.available && boot.ai.provider !== 'none' ? 'success' : 'neutral'} icon={Sparkles}>
-                {boot.ai.provider === 'none' ? 'IA facultative non configurée' : `IA : ${boot.ai.provider_label}`}
+              <Badge tone={boot.ai.available && Boolean(boot.ai.provider) && boot.ai.provider !== 'none' ? 'success' : 'neutral'} icon={Sparkles}>
+                {!boot.ai.provider || boot.ai.provider === 'none' ? 'IA facultative non configurée' : `IA : ${boot.ai.provider_label}`}
               </Badge>
             </div>
           </div>

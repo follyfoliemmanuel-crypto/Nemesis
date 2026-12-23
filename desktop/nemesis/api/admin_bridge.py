@@ -29,15 +29,37 @@ class AdminBridge:
         return self._core.auth_service()
 
     def _bind_window(self, window: Any) -> None:
-        """Lie la session à la fenêtre : la fermeture de celle-ci verrouille la session ADMIN."""
+        """Lie la session à la fenêtre : fermeture ET masquage (tray) verrouillent la session ADMIN.
+
+        Un pont ADMIN ne peut être lié qu'à une seule fenêtre : toute tentative de liaison à une
+        autre fenêtre est refusée (aucun partage de session entre fenêtres).
+        """
+        if window is None:
+            raise ValueError("Fenêtre invalide.")
+        if self._bound_window is not None:
+            if self._bound_window is window:
+                return
+            raise RuntimeError("Ce pont ADMIN est déjà lié à une autre fenêtre.")
         self._bound_window = window
         try:
             events = getattr(window, "events", None)
+            closing = getattr(events, "closing", None)
+            if closing is not None:
+                def _on_closing(*_args: Any, **_kwargs: Any) -> None:
+                    # Retourne None : le verrouillage ne doit pas annuler la fermeture/masquage.
+                    try:
+                        self.lock()
+                    except Exception:
+                        pass
+                    return None
+
+                closing += _on_closing
             closed = getattr(events, "closed", None)
             if closed is not None:
                 closed += self.lock
         except Exception:
-            pass
+            self._bound_window = None
+            raise
 
     def _require_token(self) -> str:
         if not self.__token:
@@ -140,7 +162,8 @@ class AdminBridge:
         if not self.__token:
             return {"ok": True, "authenticated": False, "owner_configured": self._core.owner_configured()}
         try:
-            info = self._auth.session_info(self.__token)
+            # Lecture non tactile : le polling d'interface ne doit pas prolonger le délai d'inactivité.
+            info = self._auth.session_info(self.__token, touch=False)
         except (AuthenticationRequired, PolicyError, AuthError):
             self.__token = None
             return {"ok": True, "authenticated": False, "owner_configured": self._core.owner_configured()}

@@ -16,7 +16,7 @@ export function Sidebar({ page, onNavigate, mobileOpen, onCloseMobile }: Sidebar
   const { boot, setTheme, openConfirmations } = useApp()
   const pendingCount = boot.confirmations.length
   const online = boot.network.online
-  const cloudEnabled = boot.services.cloud_enabled
+  const cloudEnabled = boot.services.cloud.available
   const assistantName = boot.config.assistant_name || 'NEMESIS'
   const watcherActive = boot.watcher.mode !== 'stopped'
 

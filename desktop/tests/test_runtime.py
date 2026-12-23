@@ -1,10 +1,12 @@
 from __future__ import annotations
 
 import json
+import os
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 DESKTOP_ROOT = Path(__file__).resolve().parents[1]
 if str(DESKTOP_ROOT) not in sys.path:
@@ -213,6 +215,54 @@ class CoreAndUserRuntimeTests(unittest.TestCase):
         self.assertTrue(core_db_path(self.root).is_file())
         self.assertFalse(self.core.owner_configured())
         self.assertEqual(auth.store.count_unused_recovery_codes(), 0)
+
+
+class DesktopModeHardeningTests(unittest.TestCase):
+    def test_instance_mutex_names_are_distinct_per_mode_and_profile(self) -> None:
+        from nemesis import app as app_module
+
+        user_local = app_module.instance_mutex_name(False, "local")
+        user_work = app_module.instance_mutex_name(False, "travail")
+        admin = app_module.instance_mutex_name(True, "local")
+        self.assertTrue(user_local.startswith("Local\\"))
+        self.assertNotEqual(user_local, user_work)
+        self.assertNotEqual(admin, user_local)
+        self.assertIn("ADMIN", admin)
+        self.assertNotIn("..", app_module.instance_mutex_name(False, "../evil"))
+        self.assertNotEqual(
+            app_module.instance_mutex_name(False, "../evil"),
+            app_module.instance_mutex_name(False, "evil"),
+        )
+
+    def test_resolve_ui_url_routes_user_and_admin_pages(self) -> None:
+        from nemesis import app as app_module
+
+        with tempfile.TemporaryDirectory() as tmp:
+            dist = Path(tmp) / "ui-dist"
+            dist.mkdir()
+            (dist / "index.html").write_text("<html></html>", encoding="utf-8")
+            (dist / "admin.html").write_text("<html></html>", encoding="utf-8")
+
+            def fake_resource(relative: str) -> Path:
+                return Path(tmp) / relative
+
+            with mock.patch.dict(os.environ, {}, clear=False):
+                os.environ.pop("NEMESIS_UI_DEV_URL", None)
+                with mock.patch.object(app_module, "resource_path", side_effect=fake_resource):
+                    self.assertTrue(app_module.resolve_ui_url(False).endswith("/index.html"))
+                    self.assertTrue(app_module.resolve_ui_url(True).endswith("/admin.html"))
+                with mock.patch.dict(os.environ, {"NEMESIS_UI_DEV_URL": "http://localhost:5173"}):
+                    self.assertEqual(app_module.resolve_ui_url(False), "http://localhost:5173")
+                    self.assertEqual(
+                        app_module.resolve_ui_url(True), "http://localhost:5173/admin.html"
+                    )
+            (dist / "admin.html").unlink()
+            with mock.patch.dict(os.environ, {}, clear=False):
+                os.environ.pop("NEMESIS_UI_DEV_URL", None)
+                with mock.patch.object(app_module, "resource_path", side_effect=fake_resource):
+                    self.assertTrue(app_module.resolve_ui_url(False).endswith("/index.html"))
+                    with self.assertRaises(FileNotFoundError):
+                        app_module.resolve_ui_url(True)
 
 
 if __name__ == "__main__":

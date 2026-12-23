@@ -92,6 +92,7 @@ class MemoryEvent:
 
 class FakeEvents:
     def __init__(self) -> None:
+        self.closing = MemoryEvent()
         self.closed = MemoryEvent()
 
 
@@ -415,6 +416,43 @@ class BridgeSeparationTests(BridgeTestCase):
         user_window = FakeWindow()
         user._bind_window(user_window)
         self.assertIs(runtime.service._window, user_window)
+
+    def test_admin_window_binding_locks_on_closing_and_refuses_rebinding(self) -> None:
+        self.enroll_and_login()
+        window = FakeWindow()
+        self.admin._bind_window(window)
+        self.assertTrue(window.events.closing.handlers)
+        self.assertTrue(window.events.closed.handlers)
+        # Le handler `closing` verrouille la session SANS annuler la fermeture/masquage (retour None).
+        results = [handler() for handler in window.events.closing.handlers]
+        self.assertTrue(all(result is None for result in results))
+        self.assertFalse(self.admin.session_status()["authenticated"])
+        with self.assertRaises(AuthenticationRequired):
+            self.admin.ai_status()
+        # Ré-enroulement impossible sur une autre fenêtre ; même fenêtre = liaison idempotente.
+        other_window = FakeWindow()
+        with self.assertRaises(RuntimeError):
+            self.admin._bind_window(other_window)
+        self.assertIs(self.admin._bound_window, window)
+        self.admin._bind_window(window)
+        self.assertEqual(len(window.events.closing.handlers), 1)
+        self.assertEqual(len(window.events.closed.handlers), 1)
+
+    def test_session_status_polling_is_non_touching(self) -> None:
+        self.enroll_and_login()
+        # 200 s d'inactivité puis polling : la session reste active mais n'est pas prolongée.
+        self.clock.advance(200)
+        self.assertTrue(self.admin.session_status()["authenticated"])
+        self.clock.advance(150)  # 350 s depuis la dernière activité réelle > timeout 300 s
+        self.assertFalse(self.admin.session_status()["authenticated"])
+        with self.assertRaises(AuthenticationRequired):
+            self.admin.ai_status()
+        # Après reconnexion, une commande réelle touche la session et la maintient active.
+        self.login()
+        self.clock.advance(200)
+        self.admin.list_modules()
+        self.clock.advance(200)
+        self.assertTrue(self.admin.session_status()["authenticated"])
 
     def test_user_ai_and_settings_cannot_be_used_to_reach_admin_or_configure_ai(self) -> None:
         runtime, user = self.open_user()

@@ -90,7 +90,7 @@ export function RuleEditor({ initial, folders, onSubmit, onCancel, submitLabel =
   const [aiPrompt, setAiPrompt] = useState('')
   const [aiConsent, setAiConsent] = useState(false)
   const [generating, setGenerating] = useState(false)
-  const aiUsable = ai.provider !== 'none' && ai.available
+  const aiUsable = Boolean(ai.provider && ai.provider !== 'none') && ai.available
 
   const toggleEvent = (event: string) => {
     setEvents((prev) => (prev.includes(event) ? prev.filter((e) => e !== event) : [...prev, event]))
@@ -210,6 +210,10 @@ export function RuleEditor({ initial, folders, onSubmit, onCancel, submitLabel =
       notify('warning', 'Décrivez la règle souhaitée en quelques mots.')
       return
     }
+    if (ai.external && !ai.consent_acknowledged) {
+      notify('warning', "Acceptez d'abord la notice de transmission dans la page Intelligence artificielle ou l'assistant.")
+      return
+    }
     if (ai.external && !aiConsent) {
       notify('warning', "Confirmez l'envoi de cette description au fournisseur IA distant.")
       return
@@ -219,7 +223,7 @@ export function RuleEditor({ initial, folders, onSubmit, onCancel, submitLabel =
       const res = await call<{ provider: string; draft: Record<string, unknown>; raw: Record<string, unknown> | null; valid: boolean; error: string | null }>(
         'ai_generate_rule',
         prompt,
-        true
+        ai.external ? aiConsent : true
       )
       applyDraft(res.draft || res.raw || {})
       if (res.valid) {
@@ -296,7 +300,7 @@ export function RuleEditor({ initial, folders, onSubmit, onCancel, submitLabel =
         </div>
       ) : (
         <Alert tone="info" title="Génération par IA facultative">
-          Configurez Ollama ou un fournisseur IA dans la page Intelligence artificielle pour décrire une règle en langage naturel. Vous pouvez aussi remplir le formulaire manuellement ou partir d'un modèle.
+          Aucune IA n'est disponible sur cet ordinateur pour le moment. Le propriétaire de l'installation peut l'activer dans NEMESIS ADMIN ; vous pouvez aussi remplir le formulaire manuellement ou partir d'un modèle.
         </Alert>
       )}
 

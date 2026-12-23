@@ -3,6 +3,7 @@ from __future__ import annotations
 import argparse
 import logging
 import os
+import re
 import sys
 import threading
 from logging.handlers import RotatingFileHandler
@@ -45,10 +46,25 @@ def setup_logging(log_dir: Path) -> None:
         root.addHandler(stream)
 
 
+INSTANCE_PREFIX = "Local\\NEMESIS_Desktop"
+
+
+def instance_mutex_name(admin: bool = False, profile_id: str = DEFAULT_PROFILE_ID) -> str:
+    """Mutex d'instance distinct par mode et par profil local.
+
+    USER et ADMIN (ou deux profils USER différents) peuvent donc tourner en parallèle sans
+    partager de fenêtre ni de pont ; deux instances du même mode/profil restent interdites.
+    """
+    if admin:
+        return f"{INSTANCE_PREFIX}_ADMIN"
+    clean = re.sub(r"[^a-z0-9_-]", "_", str(profile_id or DEFAULT_PROFILE_ID).strip().lower())
+    return f"{INSTANCE_PREFIX}_USER_{clean or DEFAULT_PROFILE_ID}"
+
+
 class SingleInstance:
     """Instance unique Windows via mutex nommé (aucun fichier verrouillé)."""
 
-    def __init__(self, name: str = "Local\\NEMESIS_Desktop_SingleInstance") -> None:
+    def __init__(self, name: str = f"{INSTANCE_PREFIX}_USER_{DEFAULT_PROFILE_ID}") -> None:
         self.name = name
         self.handle: Any = None
         self.already_running = False
@@ -117,17 +133,21 @@ class TrayIcon:
                 pass
 
 
-def resolve_ui_url() -> str:
+def resolve_ui_url(admin: bool = False) -> str:
+    """URL de l'interface compilée : `index.html` pour NEMESIS USER, `admin.html` pour ADMIN."""
+    page = "admin.html" if admin else "index.html"
     dev_url = os.environ.get("NEMESIS_UI_DEV_URL")
     if dev_url:
+        if admin:
+            return dev_url.rstrip("/") + "/admin.html"
         return dev_url
-    index = resource_path("ui-dist/index.html")
-    if not index.exists():
+    page_path = resource_path(f"ui-dist/{page}")
+    if not page_path.exists():
         raise FileNotFoundError(
-            "Interface compilée introuvable (desktop/ui-dist/index.html). "
+            f"Interface compilée introuvable (desktop/ui-dist/{page}). "
             "Exécutez 'npm run build' dans desktop/ui-src."
         )
-    return index.as_uri()
+    return page_path.as_uri()
 
 
 def run_desktop(debug: bool = False, admin: bool = False, profile_id: str = DEFAULT_PROFILE_ID) -> int:
@@ -136,9 +156,9 @@ def run_desktop(debug: bool = False, admin: bool = False, profile_id: str = DEFA
     paths = ensure_dirs()
     setup_logging(paths["logs"])
 
-    instance = SingleInstance()
+    instance = SingleInstance(instance_mutex_name(admin, profile_id))
     if not instance.acquire():
-        logger.warning("NEMESIS est déjà en cours d'exécution.")
+        logger.warning("NEMESIS est déjà en cours d'exécution (%s).", instance.name)
         return 0
 
     # Deux ponts distincts et à liste blanche : USER (sans compte) ou ADMIN (portail privé).
@@ -183,9 +203,10 @@ def run_desktop(debug: bool = False, admin: bool = False, profile_id: str = DEFA
                 pass
 
     try:
-        ui_url = resolve_ui_url()
+        ui_url = resolve_ui_url(admin=admin)
+        window_title = f"{APP_NAME} ADMIN" if admin else f"{APP_NAME} USER"
         window = webview.create_window(
-            APP_NAME,
+            window_title,
             url=ui_url,
             js_api=bridge,
             width=1380,
@@ -201,6 +222,13 @@ def run_desktop(debug: bool = False, admin: bool = False, profile_id: str = DEFA
         state["tray"] = tray
 
         def on_closing() -> bool:
+            # En mode ADMIN, le masquage dans la zone de notification vaut verrouillage :
+            # la session est révoquée avant de cacher la fenêtre, jamais laissée active.
+            if admin:
+                try:
+                    bridge.lock()
+                except Exception:
+                    logger.exception("Verrouillage ADMIN impossible lors de la fermeture de fenêtre")
             if tray.available and not state["quitting"]:
                 try:
                     window.hide()

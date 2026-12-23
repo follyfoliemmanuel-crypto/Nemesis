@@ -6,7 +6,7 @@ export function Topbar({ page, onMenu }: { page: PageDefinition; onMenu: () => v
   const { boot, setTheme, openConfirmations } = useApp()
   const pending = boot.confirmations.length
   const online = boot.network.online
-  const connectedMode = boot.services.cloud_enabled
+  const connectedMode = boot.services.cloud.available
 
   return (
     <header

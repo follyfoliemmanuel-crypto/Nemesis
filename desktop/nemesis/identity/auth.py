@@ -181,8 +181,8 @@ class AuthService:
             return False, "bad_totp", None
         return True, None, step
 
-    def _active_session(self, token: str) -> Tuple[SessionContext, Dict[str, Any]]:
-        ctx = self.sessions.get(token)
+    def _active_session(self, token: str, *, touch: bool = True) -> Tuple[SessionContext, Dict[str, Any]]:
+        ctx = self.sessions.get(token, touch=touch)
         if ctx is None:
             raise AuthenticationRequired("Session expirée ou invalide.")
         owner = self.store.get_owner()
@@ -348,8 +348,9 @@ class AuthService:
         )
         return {"token": token, "session": self.session_info(token)}
 
-    def session_info(self, token: str) -> Dict[str, Any]:
-        ctx, owner = self._active_session(token)
+    def session_info(self, token: str, *, touch: bool = True) -> Dict[str, Any]:
+        """Informations de session. `touch=False` pour une lecture non tactile (polling d'interface)."""
+        ctx, owner = self._active_session(token, touch=touch)
         return {
             "user": self.public_user(owner),
             "session": {

@@ -33,31 +33,35 @@ const STEPS = [
   { id: 'finish', title: 'Apparence & résumé', icon: UserRound },
 ]
 
+const AI_REASON_LABELS: Record<string, string> = {
+  no_provider: "Aucun fournisseur IA n'est activé sur cet ordinateur.",
+  disabled: 'Le service IA est temporairement désactivé.',
+  permission_denied: 'Les permissions « Services IA externes » et « Accès réseau » ne sont pas accordées.',
+  offline: 'Aucune connexion Internet : le fournisseur IA distant est indisponible.',
+  quota_exceeded: "La limite quotidienne d'utilisation de l'IA est atteinte.",
+}
+
 export function Onboarding() {
   const { boot, refresh, notify } = useApp()
   const pickFolder = usePickFolder()
   const cfg = boot.config
-  const providers = boot.ai.providers
+  const ai = boot.ai
 
   const [step, setStep] = useState(0)
   const [folders, setFolders] = useState<string[]>(cfg.watched_folders || [])
   const [picking, setPicking] = useState(false)
   const [autoOrganize, setAutoOrganize] = useState(Boolean(cfg.auto_organize))
-  const [events, setEvents] = useState<string[]>(['created', 'moved'])
-  const [provider, setProvider] = useState('none')
-  const [model, setModel] = useState('')
-  const [apiKey, setApiKey] = useState('')
-  const [consent, setConsent] = useState(false)
-  const [memory, setMemory] = useState(false)
+  const [events, setEvents] = useState<string[]>(cfg.watcher_events?.length ? cfg.watcher_events : ['created', 'moved'])
+  const [consent, setConsent] = useState(Boolean(ai.consent_acknowledged))
+  const [memory, setMemory] = useState(Boolean(ai.memory_enabled))
   const [name, setName] = useState(cfg.assistant_name || 'NEMESIS')
   const [theme, setThemeLocal] = useState<ThemeMode>(cfg.theme || 'dark')
   const [autostart, setAutostart] = useState(Boolean(boot.autostart_enabled))
   const [submitting, setSubmitting] = useState(false)
   const [skipping, setSkipping] = useState(false)
 
-  const providerInfo = providers.find((p) => p.id === provider) || providers[0]
-  const isExternal = Boolean(providerInfo?.external)
-  const isOllama = provider === 'ollama'
+  const configured = Boolean(ai.provider) && ai.provider !== 'none'
+  const isExternal = configured && Boolean(ai.external)
   const StepIcon = STEPS[step].icon
 
   const progress = useMemo(() => Math.round(((step + 1) / STEPS.length) * 100), [step])
@@ -94,22 +98,6 @@ export function Onboarding() {
         return false
       }
     }
-    if (step === 3) {
-      if (isExternal) {
-        if (!apiKey.trim()) {
-          notify('warning', `Saisissez votre clé API ${providerInfo?.label ?? ''} ou choisissez « Aucune IA ».`)
-          return false
-        }
-        if (!consent) {
-          notify('warning', "Cochez le consentement explicite pour activer un fournisseur IA distant.")
-          return false
-        }
-      }
-      if (isOllama && !(model.trim() || providerInfo?.default_model)) {
-        notify('warning', 'Indiquez le nom du modèle Ollama à utiliser.')
-        return false
-      }
-    }
     if (step === 4) {
       if (!name.trim()) {
         notify('warning', "Donnez un nom à votre assistant (1 à 40 caractères).")
@@ -121,26 +109,17 @@ export function Onboarding() {
 
   const next = () => {
     if (!validateStep()) return
-    if (step === 3 && providerInfo) {
-      const suggested = model.trim() || providerInfo.default_model
-      if (suggested) setModel(suggested)
-    }
     setStep((value) => Math.min(STEPS.length - 1, value + 1))
   }
 
   const back = () => setStep((value) => Math.max(0, value - 1))
-
-  const applyLocalThemeIfSkipped = () => {
-    // En cas d'abandon, App réappliquera le thème enregistré via refresh().
-    void refresh()
-  }
 
   const skip = async () => {
     setSkipping(true)
     try {
       await call('skip_onboarding')
       notify('info', 'Assistant passé : NEMESIS démarre en mode local avec les réglages par défaut.')
-      applyLocalThemeIfSkipped()
+      await refresh()
     } catch (e) {
       notify('error', errMessage(e))
     } finally {
@@ -152,8 +131,6 @@ export function Onboarding() {
     if (!validateStep()) return
     setSubmitting(true)
     try {
-      const effectiveProvider = provider
-      const info = providers.find((p) => p.id === effectiveProvider)
       const payload: Record<string, unknown> = {
         assistant_name: name.trim() || 'NEMESIS',
         theme,
@@ -161,14 +138,10 @@ export function Onboarding() {
         watched_events: events.length ? events : ['created', 'moved'],
         auto_organize: autoOrganize,
         autostart,
-        ai_provider: effectiveProvider,
-        ai_model: effectiveProvider === 'none' ? '' : model.trim() || info?.default_model || '',
-        ai_memory: memory,
+        ai_memory: configured ? memory : false,
       }
-      if (effectiveProvider !== 'none') {
-        // Ollama est strictement local : le consentement de transmission n'est requis que pour les fournisseurs distants.
-        payload.ai_consent = effectiveProvider === 'ollama' ? true : consent
-        if (isExternal) payload.ai_api_key = apiKey.trim()
+      if (configured) {
+        payload.ai_consent = isExternal ? consent : true
       }
       await call('complete_onboarding', payload)
       if (theme !== cfg.theme) {
@@ -188,6 +161,12 @@ export function Onboarding() {
     { id: 'moved', label: 'Fichier déplacé', hint: 'Fichier déplacé dans le dossier' },
     { id: 'modified', label: 'Fichier modifié', hint: 'Contenu modifié (plus bruyant)' },
   ]
+
+  const aiSummary = !configured
+    ? 'Aucune IA active (mode local)'
+    : `${ai.provider_label}${isExternal ? ' · fournisseur distant' : ' · modèle local'}`
+
+  const aiReason = ai.reason ? AI_REASON_LABELS[ai.reason] || ai.message : ai.message
 
   return (
     <div
@@ -266,15 +245,15 @@ export function Onboarding() {
                 {step === 0 && `Bienvenue, je suis ${cfg.assistant_name || 'NEMESIS'}`}
                 {step === 1 && 'Quels dossiers surveiller ?'}
                 {step === 2 && 'Comment organiser vos fichiers ?'}
-                {step === 3 && 'Souhaitez-vous une intelligence artificielle ?'}
+                {step === 3 && "L'intelligence artificielle sur cet ordinateur"}
                 {step === 4 && 'Derniers réglages & résumé'}
               </h2>
               <p className="text-[12.5px] mt-1 leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
                 {step === 0 && "Un assistant Windows local-first : vos fichiers, règles et données restent sur votre ordinateur."}
                 {step === 1 && "NEMESIS ne lit et ne range que les dossiers que vous choisissez. Vous pourrez en ajouter ou en retirer à tout moment."}
                 {step === 2 && "Choisissez le comportement par défaut. Les déplacements et renommages demandent votre confirmation sauf si vous en décidez autrement."}
-                {step === 3 && "L'IA est totalement facultative. Sans IA, toutes les automatisations, le tri, les rapports PDF/Excel et les règles fonctionnent."}
-                {step === 4 && "Personnalisez l'apparence, puis vérifiez votre configuration avant de terminer."}
+                {step === 3 && "L'IA est configurée par le propriétaire de l'installation dans NEMESIS ADMIN. Vous en profitez pleinement sans jamais saisir de clé ni de paramètre technique."}
+                {step === 4 && "Personnalisez l'apparence, puis vérifiez votre configuration avant d'être prêt."}
               </p>
             </div>
           </div>
@@ -299,7 +278,7 @@ export function Onboarding() {
                   {
                     icon: Sparkles,
                     title: 'Services facultatifs',
-                    text: "IA distante, Hub Cloud et mises à jour ne s'activent que sur votre autorisation explicite. Rien n'est envoyé en silence.",
+                    text: "IA, Hub Cloud et mises à jour ne s'activent que sur autorisation explicite. Rien n'est envoyé en silence.",
                     tone: 'var(--info)',
                   },
                 ].map((card) => {
@@ -371,7 +350,7 @@ export function Onboarding() {
               )}
               <Alert tone="success" title="Sécurité des chemins">
                 NEMESIS refuse toute opération hors des dossiers surveillés et des périmètres que vous ajoutez explicitement dans Permissions.
-                La suppression définitive de fichiers et l'exécution de programmes sont désactivées en v1.
+                La suppression définitive de fichiers et l'exécution de programmes sont désactivées.
               </Alert>
             </div>
           )}
@@ -441,118 +420,90 @@ export function Onboarding() {
           {/* Étape 3 — IA */}
           {step === 3 && (
             <div className="space-y-4">
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
-                {providers.map((item) => {
-                  const active = provider === item.id
-                  const Icon = item.id === 'none' ? ShieldCheck : item.id === 'ollama' ? Bot : Sparkles
-                  return (
-                    <button
-                      key={item.id}
-                      type="button"
-                      onClick={() => {
-                        setProvider(item.id)
-                        setModel('')
-                        setApiKey('')
-                        setConsent(false)
-                      }}
-                      className="text-left rounded-2xl p-4"
-                      style={{
-                        background: active ? 'var(--accent-soft)' : 'var(--bg-elevated)',
-                        border: `1px solid ${active ? 'color-mix(in srgb, var(--accent) 44%, transparent)' : 'var(--border-subtle)'}`,
-                        cursor: 'pointer',
-                      }}
-                    >
-                      <div className="flex items-start gap-3">
-                        <span
-                          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl"
-                          style={{
-                            background: active ? 'var(--gradient-brand)' : 'var(--bg-surface)',
-                            color: active ? '#fff' : 'var(--text-secondary)',
-                          }}
-                        >
-                          <Icon size={17} />
-                        </span>
-                        <div className="min-w-0 flex-1">
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            <span className="text-[13px] font-semibold" style={{ color: 'var(--text-primary)' }}>{item.label}</span>
-                            <Badge tone={item.external ? 'warning' : item.id === 'none' ? 'neutral' : 'success'}>
-                              {item.external ? 'Distant' : item.id === 'ollama' ? 'Local' : 'Recommandé'}
-                            </Badge>
-                          </div>
-                          <div className="text-[11.5px] mt-1 leading-relaxed" style={{ color: 'var(--text-secondary)' }}>{item.description}</div>
-                        </div>
-                      </div>
-                    </button>
-                  )
-                })}
+              <div className="rounded-2xl p-4" style={{ background: 'var(--bg-elevated)', border: '1px solid var(--border-subtle)' }}>
+                <div className="flex items-start gap-3">
+                  <span
+                    className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl"
+                    style={{
+                      background: configured ? 'var(--gradient-brand)' : 'var(--bg-surface)',
+                      color: configured ? '#fff' : 'var(--text-secondary)',
+                    }}
+                  >
+                    {configured ? <Sparkles size={18} /> : <Bot size={18} />}
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-[13.5px] font-semibold" style={{ color: 'var(--text-primary)' }}>
+                        {configured ? ai.provider_label : 'Aucune IA active (mode local)'}
+                      </span>
+                      {configured && (
+                        <Badge tone={isExternal ? 'warning' : 'success'}>
+                          {isExternal ? 'Fournisseur distant' : 'Modèle local'}
+                        </Badge>
+                      )}
+                      {configured && (
+                        <Badge tone={ai.available ? 'success' : 'warning'}>
+                          {ai.available ? 'Disponible' : 'Indisponible'}
+                        </Badge>
+                      )}
+                    </div>
+                    <div className="text-[12px] mt-1 leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
+                      {configured
+                        ? ai.available
+                          ? isExternal
+                            ? 'Prête à être utilisée après votre consentement explicite pour chaque envoi.'
+                            : 'Le modèle fonctionne localement : aucune donnée ne quitte ce PC.'
+                          : aiReason
+                        : "Le propriétaire de l'installation peut activer un modèle local ou un fournisseur distant dans NEMESIS ADMIN. Sans IA, tout NEMESIS reste entièrement fonctionnel."}
+                    </div>
+                  </div>
+                </div>
               </div>
 
-              {provider === 'none' && (
-                <Alert tone="success" title="Aucune IA : un choix complet">
+              {!configured && (
+                <Alert tone="success" title="Sans IA : un choix complet">
                   Le tri, la surveillance, les règles, les rapports PDF/Excel, les notifications et l'historique fonctionnent sans IA.
-                  Vous pourrez en activer une plus tard dans la page Intelligence artificielle.
+                  Vous pourrez en profiter plus tard si le propriétaire active un fournisseur.
                 </Alert>
               )}
 
-              {isOllama && (
-                <div className="space-y-3 rounded-2xl p-4" style={{ background: 'var(--bg-elevated)', border: '1px solid var(--border-subtle)' }}>
-                  <Alert tone="success" title="Ollama reste sur votre ordinateur">
-                    NEMESIS contacte uniquement votre machine (127.0.0.1:11434). Aucune donnée ne quitte ce PC. Installez Ollama et
-                    téléchargez un modèle (ex. <span className="font-mono-code">llama3.2</span>) avant de l'utiliser.
-                  </Alert>
-                  <Field label="Modèle Ollama" hint={`Modèle par défaut : ${providerInfo?.default_model}.`}>
-                    <input
-                      className="input font-mono-code text-[12.5px]"
-                      value={model}
-                      onChange={(event) => setModel(event.target.value)}
-                      placeholder={providerInfo?.default_model}
-                    />
-                  </Field>
-                </div>
+              {configured && !ai.available && (
+                <Alert tone="warning" title="IA indisponible pour le moment">
+                  {aiReason}
+                </Alert>
               )}
 
-              {isExternal && providerInfo && (
-                <div className="space-y-3 rounded-2xl p-4" style={{ background: 'var(--bg-elevated)', border: '1px solid var(--border-subtle)' }}>
-                  <Alert tone="warning" title={`Données transmises à ${providerInfo.label}`}>
-                    {boot.ai.disclosure} Cette autorisation est révocable à tout moment.
+              {isExternal && (
+                <>
+                  <Alert tone="warning" title={`Données transmises à ${ai.provider_label}`}>
+                    {ai.disclosure ||
+                      "En utilisant l'IA, le texte de vos messages est transmis au fournisseur choisi. NEMESIS n'envoie jamais vos fichiers automatiquement."}
                   </Alert>
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                    <Field label="Modèle" hint={`Exemple : ${providerInfo.default_model}`}>
-                      <input
-                        className="input"
-                        value={model}
-                        onChange={(event) => setModel(event.target.value)}
-                        placeholder={providerInfo.default_model}
-                      />
-                    </Field>
-                    <Field label="Clé API" hint="Chiffrée avec Windows DPAPI ; jamais incluse dans les exports ou journaux.">
-                      <input
-                        className="input font-mono-code text-[12.5px]"
-                        type="password"
-                        value={apiKey}
-                        onChange={(event) => setApiKey(event.target.value)}
-                        placeholder="Collez votre clé API"
-                        autoComplete="off"
-                      />
-                    </Field>
+                  <div className="rounded-2xl p-4" style={{ background: 'var(--bg-elevated)', border: '1px solid var(--border-subtle)' }}>
+                    <label className="flex items-start gap-2.5 cursor-pointer text-[12px] leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
+                      <input type="checkbox" className="mt-1" checked={consent} onChange={(event) => setConsent(event.target.checked)} />
+                      <span>
+                        J'ai lu la notice et j'accepte que mes messages soient transmis à{' '}
+                        <strong style={{ color: 'var(--text-primary)' }}>{ai.provider_label}</strong>. Aucun fichier n'est envoyé automatiquement.
+                        Je peux retirer ce consentement à tout moment dans la page Intelligence artificielle.
+                      </span>
+                    </label>
                   </div>
-                  <label className="flex items-start gap-2.5 cursor-pointer text-[12px] leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
-                    <input type="checkbox" className="mt-1" checked={consent} onChange={(event) => setConsent(event.target.checked)} />
-                    <span>
-                      J'ai lu la notice et j'accepte que mes messages soient transmis à <strong style={{ color: 'var(--text-primary)' }}>{providerInfo.label}</strong>.
-                      Aucun fichier n'est envoyé automatiquement. Je sais que je dois aussi autoriser « Services IA externes » et « Accès réseau »
-                      dans Permissions pour l'utiliser.
-                    </span>
-                  </label>
-                </div>
+                </>
               )}
 
-              {provider !== 'none' && (
+              {configured && !isExternal && ai.available && (
+                <Alert tone="success" title="Traitement local">
+                  Le modèle d'intelligence artificielle fonctionne sur votre ordinateur : aucune donnée ne quitte la machine.
+                </Alert>
+              )}
+
+              {configured && (
                 <div className="flex items-center justify-between gap-4 rounded-2xl px-4 py-3" style={{ background: 'var(--bg-elevated)', border: '1px solid var(--border-subtle)' }}>
                   <div>
                     <div className="text-[12.5px] font-semibold" style={{ color: 'var(--text-primary)' }}>Mémoriser les conversations (facultatif)</div>
                     <div className="text-[11.5px] mt-0.5" style={{ color: 'var(--text-secondary)' }}>
-                      Stockées uniquement dans la base locale NEMESIS. Effaçables à tout moment.
+                      Stockées uniquement dans la base locale NEMESIS de votre profil. Effaçables à tout moment.
                     </div>
                   </div>
                   <Toggle checked={memory} onChange={setMemory} label="Mémoire locale" />
@@ -627,7 +578,8 @@ export function Onboarding() {
                     ['Dossiers surveillés', folders.length ? folders.join(' · ') : 'Aucun'],
                     ['Organisation automatique', autoOrganize ? 'Activée (selon permissions)' : 'Désactivée (manuelle)'],
                     ['Événements surveillés', events.length ? events.join(', ') : 'created, moved (par défaut)'],
-                    ['Intelligence artificielle', provider === 'none' ? 'Aucune (mode local)' : `${providerInfo?.label ?? provider}${provider === 'ollama' ? ` · ${model.trim() || providerInfo?.default_model}` : ''}`],
+                    ['Intelligence artificielle', aiSummary],
+                    ['Mémoire IA locale', configured ? (memory ? 'Activée' : 'Désactivée') : 'Sans objet'],
                     ['Démarrage Windows', autostart ? 'Activé' : 'Désactivé'],
                   ].map(([label, value]) => (
                     <div key={label} className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-0.5 sm:gap-4">
@@ -640,8 +592,8 @@ export function Onboarding() {
 
               {isExternal && (
                 <Alert tone="warning" title="Rappel : permissions requises pour l'IA distante">
-                  Le fournisseur est enregistré, mais « Services IA externes » et « Accès réseau » restent refusés par défaut. Autorisez-les
-                  dans la page Permissions quand vous voudrez discuter avec l'IA distante. En attendant, tout le reste fonctionne localement.
+                  « Services IA externes » et « Accès réseau » restent refusés par défaut. Autorisez-les dans la page Permissions quand
+                  vous voudrez discuter avec l'IA distante. En attendant, tout le reste fonctionne localement.
                 </Alert>
               )}
             </div>

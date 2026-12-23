@@ -152,15 +152,17 @@ export function SystemStatusWidget() {
     },
     {
       label: 'Intelligence artificielle',
-      value: dashboard.ai.provider === 'none' ? 'Désactivée (mode local)' : `${dashboard.ai.provider_label}${dashboard.ai.available ? '' : ' · à configurer'}`,
+      value: !dashboard.ai.provider || dashboard.ai.provider === 'none'
+        ? 'Non configurée sur cet ordinateur'
+        : `${dashboard.ai.provider_label || 'IA'}${dashboard.ai.available ? '' : ' · indisponible'}`,
       ok: dashboard.ai.available,
       icon: Sparkles,
     },
     {
       label: 'Mode connecté',
-      value: dashboard.cloud.enabled ? (dashboard.cloud.online ? 'Actif et en ligne' : 'Actif · hors ligne') : 'Désactivé (facultatif)',
-      ok: !dashboard.cloud.enabled || dashboard.cloud.online,
-      icon: dashboard.cloud.enabled ? Cloud : CloudOff,
+      value: dashboard.cloud.available ? 'Actif et en ligne' : 'Désactivé (facultatif)',
+      ok: !dashboard.cloud.available || dashboard.cloud.online,
+      icon: dashboard.cloud.available ? Cloud : CloudOff,
     },
   ]
 

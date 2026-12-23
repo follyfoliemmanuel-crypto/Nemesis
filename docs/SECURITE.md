@@ -103,45 +103,47 @@ Une coupure réseau n'affecte jamais le mode local : le `NetworkMonitor` passe s
 
 N'ouvrez pas d'issue publique pour une faille de sécurité. Contactez les mainteneurs en privé (voir `SECURITY.md` ou la page du dépôt) avec les étapes de reproduction et l'impact estimé. Ne joignez jamais de secrets réels.
 
-## 10. Identité multi-utilisateurs (NEMESIS 1.1.0 — Lot 1, bibliothèque `nemesis.identity`)
+## 10. Identité administrateur, profils locaux et runtime (NEMESIS 1.1.0 — Lots 1-2)
 
-> État : briques du CORE livrées et testées (71 tests noyau verts), **pas encore branchées** à l'application ni à l'interface (Lots 2 à 4). Le comportement visible de la v1.0.0 est inchangé.
+> État : socle `nemesis.identity` (propriétaire unique) et runtime `nemesis.runtime` livrés et testés (84 tests noyau verts). **Pas encore branchés** aux ponts pywebview ni aux deux interfaces (Lots 3-4) : le comportement visible de la v1.0.0 reste inchangé.
 
-### 10.1 Comptes et rôles
-- Comptes **locaux NEMESIS**, indépendants des comptes Windows, stockés dans `core/core.db` (schéma v1, `PRAGMA user_version`). Un seul `owner` (index unique partiel), autant de `user` que nécessaire.
-- Capacités `admin.*` (13 : `admin.users`, `admin.roles`, `admin.database`, `admin.ai`, `admin.services`, `admin.secrets`, `admin.modules`, `admin.extensions`, `admin.logs`, `admin.metrics`, `admin.settings`, `admin.flags`, `admin.updates`) **réservées au propriétaire** : la politique vérifie le rôle de la session, la table `role_capabilities` ne peut pas élever un droit. Toute tentative refusée est tracée dans `admin_audit`.
-- 8 capacités sensibles (`admin.users`, `admin.roles`, `admin.database`, `admin.ai`, `admin.services`, `admin.secrets`, `admin.settings`, `admin.updates`) exigent une **ré-authentification récente** (fenêtre 120 s par défaut) : mot de passe + TOTP pour le propriétaire.
-- Le propriétaire ne peut être désactivé, rétrogradé ni supprimé ; un second propriétaire est refusé ; identifiants uniques sans sensibilité à la casse.
+### 10.1 Modèle : USER sans compte, ADMIN propriétaire unique
+- **NEMESIS USER n'a aucun compte, aucune inscription, aucun mot de passe** : il démarre directement dans un profil local. Aucune table `users`, aucun rôle `user`, aucune API `create_user`/`list_users`/`set_user_disabled`.
+- **NEMESIS ADMIN** est la seule porte authentifiée : un propriétaire unique (`admin_owner`, `id = 'owner'`, identifiant unique sans sensibilité à la casse) dans `core/core.db` (schéma v1, `PRAGMA user_version`). Le propriétaire ne peut être désactivé, rétrogradé ni supprimé ; un second propriétaire est refusé.
+- Capacités `admin.*` (13 : `admin.users`, `admin.roles`, `admin.database`, `admin.ai`, `admin.services`, `admin.secrets`, `admin.modules`, `admin.extensions`, `admin.logs`, `admin.metrics`, `admin.settings`, `admin.flags`, `admin.updates`) **réservées au propriétaire** : la politique vérifie le rôle `owner` de la session ; toute tentative hors rôle est refusée et tracée (`policy.denied`).
+- 8 capacités sensibles (`admin.users`, `admin.roles`, `admin.database`, `admin.ai`, `admin.services`, `admin.secrets`, `admin.settings`, `admin.updates`) exigent une **ré-authentification récente** (fenêtre 120 s par défaut) : mot de passe + TOTP.
 - Projections publiques (`public_user`) : aucun hachage, sel, secret TOTP, compteur d'échec ou date de verrouillage.
 
 ### 10.2 Mots de passe
 - `hashlib.scrypt` (N=2^14, r=8, p=1, dklen=32, sel aléatoire de 16 octets) ; les paramètres sont stockés avec l'empreinte ; vérification en temps constant (`hmac.compare_digest`) ; bornes strictes refusant les empreintes forgées ou coûteuses.
-- Politique : propriétaire ≥ 12 caractères et ≥ 3 classes ; utilisateur ≥ 8 caractères et ≥ 2 classes ; refus des mots de passe trop répétitifs, des mots courants et de la présence de l'identifiant ; longueur maximale 256.
-- Anti-force brute : 5 échecs déclenchent un verrouillage temporaire de 60 s, doublé à chaque échec supplémentaire (plafond 1 h), persistant en base après redémarrage. Pendant le verrouillage, même les bons identifiants sont refusés. Message d'erreur générique identique pour utilisateur inconnu, mauvais mot de passe, compte désactivé ou verrouillé.
+- Politique propriétaire : ≥ 12 caractères et ≥ 3 classes ; refus des mots de passe trop répétitifs, des mots courants et de la présence de l'identifiant ; longueur maximale 256.
+- Anti-force brute : 5 échecs déclenchent un verrouillage temporaire de 60 s, doublé à chaque échec supplémentaire (plafond 1 h), persistant en base après redémarrage. Pendant le verrouillage, même les bons identifiants sont refusés. Message d'erreur générique identique pour identifiant inconnu, mauvais mot de passe, TOTP invalide ou verrouillage.
 
 ### 10.3 TOTP et codes de récupération
 - TOTP **RFC 6238 / RFC 4226** (SHA-1, 6 chiffres, période 30 s, fenêtre ±1 pas), secret aléatoire de 160 bits encodé base32, URI `otpauth://` compatible applications d'authentification.
-- **TOTP obligatoire pour le propriétaire** : la connexion échoue tant que l'enrôlement n'est pas confirmé par un premier code valide. Le secret est stocké chiffré par **DPAPI** dans `core/secrets.json` (clé `identity.totp.<user_id>`), jamais dans `core.db`, jamais dans l'audit ni les retours d'API.
+- **TOTP obligatoire pour le propriétaire** : la connexion échoue tant que l'enrôlement n'est pas confirmé par un premier code valide. Le secret est stocké chiffré par **DPAPI** dans `core/secrets.json` (clé `identity.totp.owner`), jamais dans `core.db`, jamais dans l'audit ni les retours d'API.
 - **Anti-rejeu** : le pas de temps accepté est mémorisé (`totp_last_step`) ; tout code déjà utilisé ou antérieur est refusé (y compris pour la ré-authentification).
 - **Codes de récupération** : 10 codes `XXXX-XXXX-XXXX` (alphabet 32 caractères sans ambiguïté, ~60 bits), affichés **une seule fois**, stockés hachés (scrypt), à usage unique. `recover_owner()` exige un code valide, un nouveau mot de passe conforme à la politique, révoque toutes les sessions, remplace le mot de passe et le secret TOTP, régénère 10 nouveaux codes et impose de reconfirmer l'enrôlement. Les échecs de récupération comptent dans le verrouillage.
 
-### 10.4 Sessions
+### 10.4 Sessions ADMIN
 - Jeton aléatoire `secrets.token_urlsafe(32)` généré côté serveur, jamais dérivé d'un rôle ou d'un identifiant fourni par l'appelant ; contexte de session conservé en mémoire (le jeton brut n'est stocké nulle part dans les structures de session).
-- Expiration d'**inactivité** (300 s par défaut) et **absolue** (8 h par défaut), déconnexion, révocation par utilisateur, changement de mot de passe, récupération, désactivation d'un compte : la session devient immédiatement inutilisable. Le rôle est revérifié en base à chaque appel.
+- Expiration d'**inactivité** (300 s par défaut) et **absolue** (8 h par défaut), déconnexion, révocation, changement de mot de passe, récupération : la session devient immédiatement inutilisable. Le rôle (`owner`) et l'existence du propriétaire sont revérifiés en base à chaque appel.
 - Toute réponse d'API est construite à partir de la session côté Python ; aucun paramètre `role` ou `user_id` n'est accepté pour s'auto-attribuer un droit.
 
-### 10.5 Plafonds globaux de permissions
-- La table `permission_ceilings` fixe un plafond par capacité personnelle (`allowed`, `confirm`, `denied`). Permission effective = **la plus restrictive** entre la permission locale de l'utilisateur et le plafond global, y compris lorsqu'une confirmation a déjà été accordée (`override="auto"`).
+### 10.5 Plafonds globaux et profils locaux
+- La table `permission_ceilings` (dans `core/core.db`) fixe un plafond par capacité personnelle (`allowed`, `confirm`, `denied`). Permission effective dans chaque profil = **la plus restrictive** entre la permission locale de l'utilisateur et le plafond global, y compris lorsqu'une confirmation a déjà été accordée (`override="auto"`).
 - `PermissionManager.set()` refuse toute valeur plus permissive que le plafond ; un fournisseur de plafonds en erreur ou une valeur invalide entraîne `denied` (fail-closed).
 - `files.delete` et `programs.execute` restent **verrouillés en `denied`** : un plafond forgé ou une modification directe de la base ne peut pas les rouvrir.
-- Sans fournisseur de plafonds (cas actuel de v1.0.0), le comportement de `PermissionManager` est strictement identique.
+- Les profils locaux (`profiles/<id>/`, `local` par défaut) sont de simples conteneurs de données **sans aucune donnée d'authentification** (`profile.json` = `version`, `id`, `kind="local"`, `display_name`). L'identifiant est validé strictement (`[a-z0-9][a-z0-9_-]{0,31}`) ; le profil `local` ne peut pas être supprimé.
+- `CoreRuntime` ne crée `core/core.db` et `core/secrets.json` qu'à l'ouverture réelle de l'administration (`auth_service()`) : NEMESIS USER démarre sans propriétaire configuré ni base admin. La lecture des plafonds par USER n'ouvre pas `core.db` en écriture ; en cas de base corrompue, le fournisseur lève et toutes les permissions deviennent `denied`.
+- Migration v1.0 (`migration.py`) : détection des données racine, sauvegarde zip préalable dans `backups/`, **copie** vers `profiles/local/` (racine intacte), refus d'écraser un profil non vide, marqueur idempotent `core/migration.json`, restauration de sauvegarde protégée contre les traversées de chemin.
 
 ### 10.6 Audit
 - `admin_audit` est **append-only** : des déclencheurs SQLite interdisent `UPDATE` et `DELETE`.
-- Enregistre connexions (succès/échec), verrouillages, déconnexions, ré-authentifications, changements de mot de passe, récupérations, refus de capacités et de ré-authentification, créations/désactivations d'utilisateurs, changements de plafonds.
+- Enregistre connexions (succès/échec), verrouillages, déconnexions, ré-authentifications, changements de mot de passe, récupérations, refus de capacités et de ré-authentification, changements de plafonds.
 - **Expurgation automatique** : toute clé évoquant mot de passe, secret, jeton, code de récupération, TOTP, sel, hachage, clé API, identifiant ou autorisation est remplacée par `[masqué]` ; valeurs tronquées, profondeur limitée.
 
 ### 10.7 Limites de l'isolation applicative
-- L'isolation des profils (`users/<uuid>/`) est **applicative** : sur un même compte Windows, un autre processus lancé par le même utilisateur pourrait lire les fichiers de tous les profils ; DPAPI protège les secrets contre un autre compte Windows, pas contre un processus malveillant de la même session.
+- L'isolation des profils locaux (`profiles/<id>/`) est **applicative** : sur un même compte Windows, un autre processus lancé par le même utilisateur pourrait lire les fichiers de tous les profils ; DPAPI protège les secrets contre un autre compte Windows, pas contre un processus malveillant de la même session. Les profils locaux n'offrent volontairement aucun contrôle d'accès.
 - Recommandation : utiliser des **comptes Windows distincts** (et BitLocker) pour une isolation de niveau système. L'isolation OS complète n'est pas revendiquée.
 - `core/core.db` n'est pas chiffrée au repos ; elle contient des hachages (scrypt) et non des mots de passe en clair, et aucun secret TOTP (chiffré DPAPI dans `core/secrets.json`).

@@ -1,8 +1,12 @@
 from __future__ import annotations
 
 import os
+import re
 import sys
 from pathlib import Path
+
+DEFAULT_PROFILE_ID = "local"
+PROFILE_ID_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,31}$")
 
 
 def _portable_root() -> Path | None:
@@ -47,9 +51,9 @@ def ensure_dirs(root: Path | None = None) -> dict[str, Path]:
     return paths
 
 
-# ---------------------------------------------------------------- multi-utilisateurs (v1.1)
+# ---------------------------------------------------------------- données séparées (v1.1)
 def core_dir(root: Path | None = None) -> Path:
-    """Dossier global du CORE (comptes, rôles, audit, configuration globale)."""
+    """Dossier système et administrateur du CORE (propriétaire, plafonds, audit, config globale)."""
     base = root or app_data_dir()
     return base / "core"
 
@@ -62,23 +66,23 @@ def core_secrets_path(root: Path | None = None) -> Path:
     return core_dir(root) / "secrets.json"
 
 
-def users_dir(root: Path | None = None) -> Path:
-    """Racine des profils isolés (un sous-dossier par identifiant de compte)."""
+def profiles_dir(root: Path | None = None) -> Path:
+    """Racine des profils locaux (conteneurs de données, sans compte ni authentification)."""
     base = root or app_data_dir()
-    return base / "users"
+    return base / "profiles"
 
 
-def user_profile_dir(user_id: str, root: Path | None = None) -> Path:
-    """Dossier d'un profil utilisateur. Refuse tout identifiant ambigu ou hors racine."""
-    clean = str(user_id or "").strip()
-    if (
-        not clean
-        or clean in (".", "..")
-        or any(ch in clean for ch in ("/", "\\", "\x00"))
-        or Path(clean).name != clean
-    ):
+def profile_dir(profile_id: str = DEFAULT_PROFILE_ID, root: Path | None = None) -> Path:
+    """Dossier d'un profil local. Refuse tout identifiant ambigu ou hors racine."""
+    clean = str(profile_id or "").strip()
+    if not PROFILE_ID_RE.match(clean):
         raise ValueError("Identifiant de profil invalide.")
-    return users_dir(root) / clean
+    return profiles_dir(root) / clean
+
+
+def default_profile_dir(root: Path | None = None) -> Path:
+    """Dossier du profil local par défaut (« local »), sans connexion."""
+    return profile_dir(DEFAULT_PROFILE_ID, root)
 
 
 def legacy_agent_dir() -> Path | None:

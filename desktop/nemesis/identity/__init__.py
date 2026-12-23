@@ -1,4 +1,8 @@
-"""Socle d'identité et de sécurité multi-utilisateurs du CORE NEMESIS (v1.1)."""
+"""Socle d'identité administrateur du CORE NEMESIS (v1.1).
+
+NEMESIS USER n'utilise aucune authentification : ce paquet protège uniquement le portail privé
+NEMESIS ADMIN, réservé au propriétaire unique de l'installation.
+"""
 from __future__ import annotations
 
 from nemesis.identity.auth import AuthError, AuthService, INVALID_CREDENTIALS, RECOVERY_ERROR

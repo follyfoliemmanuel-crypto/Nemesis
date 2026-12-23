@@ -12,7 +12,7 @@ DEFAULT_ABSOLUTE_TIMEOUT = 8 * 3600  # 8 heures
 
 @dataclass(frozen=True)
 class SessionContext:
-    """Contexte de session côté serveur. Ne contient jamais le jeton brut."""
+    """Contexte de session ADMIN côté serveur. Ne contient jamais le jeton brut."""
 
     user_id: str
     username: str
@@ -26,7 +26,10 @@ class SessionContext:
 
 
 class SessionManager:
-    """Registre de sessions en mémoire (jetons aléatoires, expiration inactivité + absolue)."""
+    """Registre de sessions en mémoire (jetons aléatoires, expiration inactivité + absolue).
+
+    Utilisé uniquement pour la session du propriétaire dans NEMESIS ADMIN.
+    """
 
     def __init__(
         self,
@@ -69,14 +72,15 @@ class SessionManager:
             return None
         return record
 
-    def create(self, user_id: str, username: str, role: str) -> str:
+    def create(self, user_id: str, username: str) -> str:
+        """Crée une session ADMIN pour le propriétaire et retourne le jeton brut (jamais stocké)."""
         now = float(self._now())
         token = secrets.token_urlsafe(TOKEN_BYTES)
         with self._lock:
             self._records[token] = {
                 "user_id": str(user_id),
                 "username": str(username),
-                "role": str(role),
+                "role": "owner",
                 "created_at": now,
                 "last_seen_at": now,
                 "authenticated_at": now,

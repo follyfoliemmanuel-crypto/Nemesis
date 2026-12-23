@@ -10,7 +10,7 @@ import uuid
 from copy import deepcopy
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Callable, Dict, List, Optional
 
 import httpx
 
@@ -59,6 +59,7 @@ class NemesisService:
         *,
         auto_legacy: bool = True,
         legacy_dir: Optional[Path] = None,
+        ceilings_provider: Optional[Callable[[], Dict[str, str]]] = None,
     ) -> None:
         self.paths = ensure_dirs(data_dir or app_data_dir())
         self.config_path = self.paths["config"]
@@ -71,7 +72,9 @@ class NemesisService:
 
         self.secrets = SecretStore(self.paths["secrets"])
         self.network = NetworkMonitor(on_change=self._on_network_change)
-        self.permissions = PermissionManager(self.db, self.config)
+        self.permissions = PermissionManager(
+            self.db, self.config, ceilings_provider=ceilings_provider
+        )
         self.executor = TaskExecutor(self.config, self.db, self.permissions, self.paths["reports"])
         self.rules = RuleEngine(self.db, self.config, self.executor)
         self.ai = AIManager(

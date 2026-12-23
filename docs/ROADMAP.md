@@ -53,14 +53,18 @@ Légende : `⬜ non commencé` · `🟡 partiel` · `✅ réalisé / validé` ·
 
 ## Décisions validées le 23/12/2026 — phase NEMESIS 1.1.0 (ADMIN + USER)
 
-1. **Comptes locaux NEMESIS** indépendants de Windows : `owner` unique (seul accès ADMIN) et `user`.
-2. **Auth admin** : scrypt + politique + anti-force brute/verrouillage + ré-authentification, **TOTP obligatoire**, **codes de récupération** à usage unique.
-3. **Deux interfaces, deux bundles, deux ponts à liste blanche** dans le même processus ; démarrage sur NEMESIS USER ; raccourci « NEMESIS ADMIN » ; les 11 sections actuelles sont conservées côté ADMIN.
-4. **Stockage** `core/` + `users/<uuid>/`, sauvegarde automatique, migration non destructive, retour arrière documenté.
-5. **Automatisations hors session** autorisées, contrôlables/désactivables par l'administrateur.
-6. **Base admin** : opérations encadrées uniquement, sans SQL libre.
-7. **Protection au repos** : DPAPI pour les secrets + isolation applicative, limites documentées.
-8. **Version cible 1.1.0** ; plan en 7 lots détaillé dans `docs/AUDIT_ET_PLAN_ADMIN_USER.md`.
+> **Architecture corrigée le 23/12/2026** : NEMESIS USER n'a **aucun compte, aucune inscription, aucun mot de passe** ; seul le portail privé NEMESIS ADMIN est authentifié (propriétaire unique). Le « multi-utilisateurs » signifie plusieurs installations indépendantes, pas un serveur partagé avec comptes.
+
+1. **NEMESIS USER** : démarrage direct sans authentification, aucune inscription, aucun compte, aucun mot de passe utilisateur, accès aux fonctionnalités standards, paramètres simples et personnels, fonctionnement hors ligne.
+2. **NEMESIS ADMIN** : portail privé réservé au propriétaire, authentification renforcée obligatoire (scrypt + anti-force brute/verrouillage + ré-authentification, **TOTP obligatoire**, **codes de récupération** à usage unique), gestion des API, fournisseurs IA, secrets, paramètres globaux, modules, base centrale, journaux et diagnostic.
+3. **NEMESIS CORE** : distinction stricte des opérations USER et ADMIN, autorisations appliquées côté Python, aucune confiance à une identité ou un rôle fourni par l'interface, fonctions administratives inaccessibles depuis USER, secrets protégés.
+4. **Deux interfaces, deux bundles, deux ponts à liste blanche** dans le même processus ; démarrage sur NEMESIS USER ; raccourci « NEMESIS ADMIN » ; les 11 sections actuelles sont conservées côté ADMIN.
+5. **Données** : chaque installation possède son propre environnement local ; séparation `core/` (système + administrateur) et `profiles/<id>/` (profils locaux sans connexion, `local` par défaut) ; migration non destructive avec sauvegarde automatique, marqueur idempotent et retour arrière documenté.
+6. **Profils locaux optionnels** : conteneurs de données sélectionnables sans aucune connexion ; le profil `local` par défaut est protégé.
+7. **Automatisations hors session** autorisées pour les profils locaux, contrôlables/désactivables par l'administrateur.
+8. **Base admin** : opérations encadrées uniquement, sans SQL libre.
+9. **Protection au repos** : DPAPI pour les secrets + isolation applicative, limites documentées.
+10. **Version cible 1.1.0** ; plan en 7 lots détaillé dans `docs/AUDIT_ET_PLAN_ADMIN_USER.md`.
 
 ## Journal des validations
 
@@ -70,3 +74,5 @@ Légende : `⬜ non commencé` · `🟡 partiel` · `✅ réalisé / validé` ·
 | 23/12/2026 | 0 | Audit et décisions validés par l'utilisateur | Recette manuelle en cours avant lancement de la Phase 1 |
 | 23/12/2026 | 19 | Dépôt GitHub public `follyfoliemmanuel-crypto/Nemesis` créé, `main` poussé ; CI verte (`51318328727` : tests noyau, UI, packaging) | Correction préalable : comparaison des chemins normalisés (noms courts 8.3 Windows) dans un test |
 | 23/12/2026 | 1.1 / Lot 1 | Socle CORE identité/rôles/sessions/TOTP/récupération/plafonds/audit livré | 71 tests noyau verts (29 existants + 42 nouveaux) ; bibliothèque non encore branchée à l'application (Lots 2-3) ; `__version__` 1.1.0 |
+| 23/12/2026 | 1.1 / correction | Architecture corrigée validée : USER sans compte ni connexion ; ADMIN seul portail authentifié (propriétaire) ; `profiles/` sans auth à la place de `users/<uuid>` | Lot 1 recentré propriétaire uniquement ; engagement : aucun système de connexion pour les utilisateurs standards |
+| 23/12/2026 | 1.1 / Lot 2 | Données séparées, profils locaux sans connexion, runtime USER/ADMIN, migration v1.0 sauvegardée et réversible | 84 tests noyau verts (29 + 33 identité + 8 plafonds + 8 runtime + 6 migration) ; USER démarre sans `core.db` ni propriétaire configuré |

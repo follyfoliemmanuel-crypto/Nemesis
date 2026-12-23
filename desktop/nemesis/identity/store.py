@@ -7,19 +7,16 @@ from pathlib import Path
 from typing import Any, Dict, Iterable, List, Optional
 
 from nemesis.core.db import utc_now_iso
-from nemesis.identity.policy import ADMIN_CAPABILITIES
 
 CORE_SCHEMA_VERSION = 1
 
 _SCHEMA_V1: List[str] = [
     """
-    CREATE TABLE IF NOT EXISTS users (
-        id TEXT PRIMARY KEY,
+    CREATE TABLE IF NOT EXISTS admin_owner (
+        id TEXT PRIMARY KEY CHECK (id = 'owner'),
         username TEXT NOT NULL UNIQUE COLLATE NOCASE,
         display_name TEXT NOT NULL DEFAULT '',
-        role TEXT NOT NULL CHECK (role IN ('owner', 'user')),
         password_hash TEXT NOT NULL,
-        disabled INTEGER NOT NULL DEFAULT 0,
         failed_attempts INTEGER NOT NULL DEFAULT 0,
         locked_until REAL,
         last_login_at TEXT,
@@ -27,22 +24,6 @@ _SCHEMA_V1: List[str] = [
         totp_last_step INTEGER,
         created_at TEXT NOT NULL,
         updated_at TEXT NOT NULL
-    )
-    """,
-    "CREATE UNIQUE INDEX IF NOT EXISTS idx_single_owner ON users(role) WHERE role = 'owner'",
-    """
-    CREATE TABLE IF NOT EXISTS roles (
-        name TEXT PRIMARY KEY,
-        label TEXT NOT NULL,
-        builtin INTEGER NOT NULL DEFAULT 1
-    )
-    """,
-    """
-    CREATE TABLE IF NOT EXISTS role_capabilities (
-        role TEXT NOT NULL,
-        capability TEXT NOT NULL,
-        PRIMARY KEY (role, capability),
-        FOREIGN KEY (role) REFERENCES roles(name) ON DELETE CASCADE
     )
     """,
     """
@@ -57,14 +38,12 @@ _SCHEMA_V1: List[str] = [
     """
     CREATE TABLE IF NOT EXISTS recovery_codes (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
-        user_id TEXT NOT NULL,
         code_hash TEXT NOT NULL,
         used_at TEXT,
-        created_at TEXT NOT NULL,
-        FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+        created_at TEXT NOT NULL
     )
     """,
-    "CREATE INDEX IF NOT EXISTS idx_recovery_user ON recovery_codes(user_id, used_at)",
+    "CREATE INDEX IF NOT EXISTS idx_recovery_used ON recovery_codes(used_at)",
     """
     CREATE TABLE IF NOT EXISTS admin_audit (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -95,12 +74,10 @@ _SCHEMA_V1: List[str] = [
 ]
 
 _MIGRATIONS: Dict[int, List[str]] = {1: _SCHEMA_V1}
-_UPDATE_COLUMNS = {
+_OWNER_UPDATE_COLUMNS = {
     "username",
     "display_name",
-    "role",
     "password_hash",
-    "disabled",
     "failed_attempts",
     "locked_until",
     "last_login_at",
@@ -111,7 +88,10 @@ _UPDATE_COLUMNS = {
 
 
 class IdentityStore:
-    """Base globale du CORE (`core/core.db`) : comptes, rôles, plafonds, audit append-only."""
+    """Base système/administrateur (`core/core.db`) : propriétaire unique, plafonds, audit append-only.
+
+    Aucun compte utilisateur standard n'est stocké ici : NEMESIS USER démarre sans authentification.
+    """
 
     def __init__(self, db_path: Path) -> None:
         self.db_path = Path(db_path)
@@ -146,22 +126,11 @@ class IdentityStore:
                 for target in range(version + 1, CORE_SCHEMA_VERSION + 1):
                     for statement in _MIGRATIONS[target]:
                         cur.execute(statement)
-                    self._seed_builtin_roles(cur)
                     cur.execute(f"PRAGMA user_version = {target}")
                 cur.execute("COMMIT")
             except Exception:
                 cur.execute("ROLLBACK")
                 raise
-
-    @staticmethod
-    def _seed_builtin_roles(cur: sqlite3.Cursor) -> None:
-        cur.execute("INSERT OR IGNORE INTO roles(name, label, builtin) VALUES ('owner', 'Propriétaire', 1)")
-        cur.execute("INSERT OR IGNORE INTO roles(name, label, builtin) VALUES ('user', 'Utilisateur', 1)")
-        for capability in ADMIN_CAPABILITIES:
-            cur.execute(
-                "INSERT OR IGNORE INTO role_capabilities(role, capability) VALUES ('owner', ?)",
-                (capability,),
-            )
 
     @property
     def schema_version(self) -> int:
@@ -191,34 +160,18 @@ class IdentityStore:
             except sqlite3.Error:
                 pass
 
-    # ------------------------------------------------------------------ users
-    def get_user(self, user_id: str) -> Optional[Dict[str, Any]]:
-        return self.query_one("SELECT * FROM users WHERE id = ?", (str(user_id),))
-
-    def get_user_by_username(self, username: str) -> Optional[Dict[str, Any]]:
-        return self.query_one("SELECT * FROM users WHERE username = ? COLLATE NOCASE", (str(username).strip(),))
-
+    # ------------------------------------------------------------------ owner (unique)
     def get_owner(self) -> Optional[Dict[str, Any]]:
-        return self.query_one("SELECT * FROM users WHERE role = 'owner'")
+        return self.query_one("SELECT * FROM admin_owner WHERE id = 'owner'")
 
-    def username_exists(self, username: str) -> bool:
-        row = self.query_one("SELECT id FROM users WHERE username = ? COLLATE NOCASE", (str(username).strip(),))
-        return row is not None
+    def owner_exists(self) -> bool:
+        return self.get_owner() is not None
 
-    def list_users(self) -> List[Dict[str, Any]]:
-        return self.query("SELECT * FROM users ORDER BY CASE role WHEN 'owner' THEN 0 ELSE 1 END, username COLLATE NOCASE")
-
-    def count_users(self) -> int:
-        row = self.query_one("SELECT COUNT(*) AS total FROM users")
-        return int(row["total"]) if row else 0
-
-    def insert_user(
+    def insert_owner(
         self,
         *,
-        user_id: str,
         username: str,
         display_name: str,
-        role: str,
         password_hash: str,
         created_at: Optional[str] = None,
         updated_at: Optional[str] = None,
@@ -227,16 +180,14 @@ class IdentityStore:
         now = utc_now_iso()
         self.execute(
             """
-            INSERT INTO users
-            (id, username, display_name, role, password_hash, disabled, failed_attempts,
-             locked_until, last_login_at, totp_confirmed_at, totp_last_step, created_at, updated_at)
-            VALUES (?, ?, ?, ?, ?, 0, 0, NULL, NULL, ?, NULL, ?, ?)
+            INSERT INTO admin_owner
+            (id, username, display_name, password_hash, failed_attempts, locked_until,
+             last_login_at, totp_confirmed_at, totp_last_step, created_at, updated_at)
+            VALUES ('owner', ?, ?, ?, 0, NULL, NULL, ?, NULL, ?, ?)
             """,
             (
-                str(user_id),
                 str(username),
                 str(display_name or ""),
-                str(role),
                 str(password_hash),
                 totp_confirmed_at,
                 created_at or now,
@@ -244,12 +195,12 @@ class IdentityStore:
             ),
         )
 
-    def update_user(self, user_id: str, **fields: Any) -> None:
+    def update_owner(self, **fields: Any) -> None:
         if not fields:
             return
-        unknown = set(fields) - _UPDATE_COLUMNS
+        unknown = set(fields) - _OWNER_UPDATE_COLUMNS
         if unknown:
-            raise ValueError(f"Champs utilisateur inconnus : {sorted(unknown)}")
+            raise ValueError(f"Champs propriétaire inconnus : {sorted(unknown)}")
         columns = sorted(fields)
         values: List[Any] = []
         for column in columns:
@@ -258,29 +209,24 @@ class IdentityStore:
                 value = int(value)
             values.append(value)
         assignments = ", ".join(f"{column} = ?" for column in columns)
-        values.append(str(user_id))
-        self.execute(f"UPDATE users SET {assignments} WHERE id = ?", values)
+        self.execute(f"UPDATE admin_owner SET {assignments} WHERE id = 'owner'", values)
 
     # ------------------------------------------------------------------ recovery codes
-    def add_recovery_codes(self, user_id: str, code_hashes: List[str], created_at: Optional[str] = None) -> None:
+    def add_recovery_codes(self, code_hashes: List[str], created_at: Optional[str] = None) -> None:
         now = created_at or utc_now_iso()
         with self._lock:
             self._conn.executemany(
-                "INSERT INTO recovery_codes(user_id, code_hash, used_at, created_at) VALUES (?, ?, NULL, ?)",
-                [(str(user_id), str(code_hash), now) for code_hash in code_hashes],
+                "INSERT INTO recovery_codes(code_hash, used_at, created_at) VALUES (?, NULL, ?)",
+                [(str(code_hash), now) for code_hash in code_hashes],
             )
 
-    def unused_recovery_codes(self, user_id: str) -> List[Dict[str, Any]]:
+    def unused_recovery_codes(self) -> List[Dict[str, Any]]:
         return self.query(
-            "SELECT id, code_hash, created_at FROM recovery_codes WHERE user_id = ? AND used_at IS NULL ORDER BY id",
-            (str(user_id),),
+            "SELECT id, code_hash, created_at FROM recovery_codes WHERE used_at IS NULL ORDER BY id"
         )
 
-    def count_unused_recovery_codes(self, user_id: str) -> int:
-        row = self.query_one(
-            "SELECT COUNT(*) AS total FROM recovery_codes WHERE user_id = ? AND used_at IS NULL",
-            (str(user_id),),
-        )
+    def count_unused_recovery_codes(self) -> int:
+        row = self.query_one("SELECT COUNT(*) AS total FROM recovery_codes WHERE used_at IS NULL")
         return int(row["total"]) if row else 0
 
     def mark_recovery_code_used(self, code_id: int, used_at: Optional[str] = None) -> None:
@@ -289,8 +235,8 @@ class IdentityStore:
             (used_at or utc_now_iso(), int(code_id)),
         )
 
-    def delete_recovery_codes(self, user_id: str) -> None:
-        self.execute("DELETE FROM recovery_codes WHERE user_id = ?", (str(user_id),))
+    def delete_recovery_codes(self) -> None:
+        self.execute("DELETE FROM recovery_codes")
 
     # ------------------------------------------------------------------ ceilings
     def get_ceilings(self) -> Dict[str, str]:

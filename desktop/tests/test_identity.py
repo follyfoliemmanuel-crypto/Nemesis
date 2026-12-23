@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import base64
 import json
 import re
 import sqlite3
@@ -15,9 +16,10 @@ if str(DESKTOP_ROOT) not in sys.path:
 from nemesis.core.paths import (
     core_db_path,
     core_secrets_path,
+    default_profile_dir,
     ensure_dirs,
-    user_profile_dir,
-    users_dir,
+    profile_dir,
+    profiles_dir,
 )
 from nemesis.identity import (
     ADMIN_CAPABILITIES,
@@ -40,7 +42,6 @@ from nemesis.identity.sessions import SessionContext
 
 OWNER_PASSWORD = "Correct-Horse-Battery-42!"
 OWNER_PASSWORD_2 = "Nouveau-Cheval-Batterie-84!"
-USER_PASSWORD = "Soleil-Rouge-42!"
 CODE_RE = re.compile(r"^[A-Z2-9]{4}-[A-Z2-9]{4}-[A-Z2-9]{4}$")
 
 
@@ -105,32 +106,26 @@ class PasswordTests(unittest.TestCase):
         ):
             self.assertFalse(passwords.verify_password("Correct-Horse-Battery-42!", bad), bad)
 
-    def test_password_policy(self) -> None:
-        passwords.validate_password_policy("Correct-Horse-Battery-42!", "owner", username="owner")
-        passwords.validate_password_policy("Soleil-Rouge-42!", "user", username="alice")
+    def test_password_policy_owner_only(self) -> None:
+        passwords.validate_password_policy("Correct-Horse-Battery-42!", username="owner")
+        for weak in (
+            "Court-42!",  # trop court
+            "abcdefghijklmnop",  # 1 classe
+            "Abcdefghijkl",  # 2 classes < 3
+            "Nemesis-12345!",  # mot courant
+            "Soleil-owner-42!",  # contient l'identifiant
+            "aaaaaaaaaaaa",  # répétitif
+            "A" * 300 + "b1!",  # trop long
+        ):
+            with self.assertRaises(ValueError, msg=weak):
+                passwords.validate_password_policy(weak, username="owner")
         with self.assertRaises(ValueError):
-            passwords.validate_password_policy("Court-42!", "owner", username="owner")
-        with self.assertRaises(ValueError):
-            passwords.validate_password_policy("Court-4", "user", username="alice")
-        with self.assertRaises(ValueError):
-            passwords.validate_password_policy("abcdefghijklmnop", "owner", username="owner")  # 1 classe
-        with self.assertRaises(ValueError):
-            passwords.validate_password_policy("Abcdefghijkl", "owner", username="owner")  # 2 classes < 3
-        with self.assertRaises(ValueError):
-            passwords.validate_password_policy("Nemesis-12345!", "owner", username="owner")
-        with self.assertRaises(ValueError):
-            passwords.validate_password_policy("Soleil-owner-42!", "owner", username="owner")
-        with self.assertRaises(ValueError):
-            passwords.validate_password_policy("aaaaaaaaaaaa", "owner", username="owner")
-        with self.assertRaises(ValueError):
-            passwords.validate_password_policy("A" * 300 + "b1!", "owner", username="owner")
+            passwords.validate_password_policy("", username="owner")
 
 
 class TotpTests(unittest.TestCase):
     def test_rfc6238_reference_vectors(self) -> None:
         # Secret RFC 6238 (ASCII "12345678901234567890") encodé en base32.
-        import base64
-
         secret = base64.b32encode(b"12345678901234567890").decode("ascii")
         self.assertEqual(totp.hotp(secret, 59 // 30, digits=8), "94287082")
         self.assertEqual(totp.hotp(secret, 1111111109 // 30, digits=8), "07081804")
@@ -223,27 +218,27 @@ class IdentityTestCase(unittest.TestCase):
 class OwnerEnrollmentTests(IdentityTestCase):
     def test_enrollment_bundle_is_shown_once_and_secret_not_in_db(self) -> None:
         bundle = self.auth.begin_owner_enrollment("owner", OWNER_PASSWORD, "Propriétaire")
-        user = bundle["user"]
+        owner = bundle["user"]
         secret = bundle["totp_secret"]
         codes = bundle["recovery_codes"]
-        self.assertEqual(user["role"], "owner")
-        self.assertFalse(user["totp_enabled"])
-        self.assertFalse(user["disabled"])
+        self.assertEqual(owner["id"], "owner")
+        self.assertEqual(owner["role"], "owner")
+        self.assertFalse(owner["totp_enabled"])
         self.assertEqual(len(codes), 10)
         self.assertEqual(len(set(codes)), 10)
         for code in codes:
             self.assertRegex(code, CODE_RE)
         self.assertTrue(bundle["totp_uri"].startswith("otpauth://totp/NEMESIS:owner?"))
-        self.assertEqual(self.secrets.get(f"identity.totp.{user['id']}"), secret)
-        for forbidden in ("password_hash", "totp_secret", "recovery_codes", "failed_attempts", "locked_until"):
-            self.assertNotIn(forbidden, user)
+        self.assertEqual(self.secrets.get("identity.totp.owner"), secret)
+        for forbidden in ("password_hash", "totp_secret", "recovery_codes", "failed_attempts", "locked_until", "disabled"):
+            self.assertNotIn(forbidden, owner)
         # La base ne contient ni le mot de passe, ni le secret TOTP, ni les codes en clair.
         self.auth.store.execute("PRAGMA wal_checkpoint(FULL)")
         raw_db = self.db_path.read_bytes()
         self.assertNotIn(secret.encode("ascii"), raw_db)
         self.assertNotIn(recovery.normalize_code(codes[0]).encode("ascii"), raw_db)
         self.assertNotIn(OWNER_PASSWORD.encode("utf-8"), raw_db)
-        rows = self.auth.store.unused_recovery_codes(user["id"])
+        rows = self.auth.store.unused_recovery_codes()
         self.assertEqual(len(rows), 10)
         self.assertTrue(all(row["code_hash"].startswith("scrypt$") for row in rows))
         self._assert_no_secret_values(secret, codes[0], OWNER_PASSWORD)
@@ -275,7 +270,7 @@ class OwnerEnrollmentTests(IdentityTestCase):
         with self.assertRaises(AuthError) as ctx:
             self.auth.login("owner", OWNER_PASSWORD, "000000")
         self.assertEqual(str(ctx.exception), INVALID_CREDENTIALS)
-        login = self.auth.login("owner", OWNER_PASSWORD, totp.totp_at(secret, self.clock.t))
+        login = self.auth.login("OWNER", OWNER_PASSWORD, totp.totp_at(secret, self.clock.t))
         self.assertIn("token", login)
         self.assertEqual(login["session"]["user"]["username"], "owner")
         self._assert_no_secret_values(secret, OWNER_PASSWORD)
@@ -289,8 +284,8 @@ class OwnerEnrollmentTests(IdentityTestCase):
         codes2 = set(second["recovery_codes"])
         self.assertNotEqual(secret1, secret2)
         self.assertTrue(codes1.isdisjoint(codes2))
-        self.assertEqual(self.secrets.get(f"identity.totp.{second['user']['id']}"), secret2)
-        self.assertEqual(self.auth.store.count_users(), 1)
+        self.assertEqual(self.secrets.get("identity.totp.owner"), secret2)
+        self.assertIsNotNone(self.auth.store.get_owner())
         with self.assertRaises(AuthError):
             self.auth.confirm_owner_enrollment(totp.totp_at(secret1, self.clock.t))
         self.auth.confirm_owner_enrollment(totp.totp_at(secret2, self.clock.t))
@@ -307,15 +302,12 @@ class OwnerEnrollmentTests(IdentityTestCase):
         self._enroll_owner()
         with self.assertRaises(AuthError):
             self.auth.begin_owner_enrollment("second", OWNER_PASSWORD)
-        self.assertEqual(self.auth.store.count_users(), 1)
-        self.assertEqual(self.auth.store.get_owner()["role"], "owner")
+        self.assertEqual(len(self.auth.store.query("SELECT * FROM admin_owner")), 1)
 
-    def test_owner_cannot_be_disabled(self) -> None:
-        bundle, secret, token = self._owner_session()
-        with self.assertRaises(AuthError):
-            self.auth.set_user_disabled(token, bundle["user"]["id"], True)
-        me = self.auth.session_info(token)
-        self.assertFalse(me["user"]["disabled"])
+    def test_no_standard_user_account_api(self) -> None:
+        # NEMESIS USER n'a ni compte, ni inscription, ni mot de passe : aucune API de compte standard.
+        for name in ("create_user", "list_users", "set_user_disabled"):
+            self.assertFalse(hasattr(self.auth, name), name)
 
 
 class LockoutTests(IdentityTestCase):
@@ -326,11 +318,11 @@ class LockoutTests(IdentityTestCase):
             with self.assertRaises(AuthError) as ctx:
                 self.auth.login("owner", "Mauvais-Mot-De-Passe-99!")
             self.assertEqual(str(ctx.exception), INVALID_CREDENTIALS)
-            self.assertIsNone(self.auth.store.get_user(owner_id)["locked_until"])
+            self.assertIsNone(self.auth.store.get_owner()["locked_until"])
         with self.assertRaises(AuthError) as ctx:
             self.auth.login("owner", "Mauvais-Mot-De-Passe-99!")
         self.assertEqual(str(ctx.exception), INVALID_CREDENTIALS)
-        locked = self.auth.store.get_user(owner_id)
+        locked = self.auth.store.get_owner()
         self.assertEqual(locked["failed_attempts"], 5)
         self.assertAlmostEqual(locked["locked_until"], self.clock.t + 60, places=3)
         # Mot de passe correct + TOTP valide refusés pendant le verrouillage.
@@ -340,29 +332,36 @@ class LockoutTests(IdentityTestCase):
         self.assertEqual(str(ctx.exception), INVALID_CREDENTIALS)
         # Verrouillage persistant après recréation du service (même base).
         self.auth.close()
-        self.auth = AuthService(self.db_path, self.secrets, idle_timeout=300, absolute_timeout=8 * 3600, reauth_window=120, now=self.clock)
+        self.auth = AuthService(
+            self.db_path,
+            self.secrets,
+            idle_timeout=300,
+            absolute_timeout=8 * 3600,
+            reauth_window=120,
+            now=self.clock,
+        )
         with self.assertRaises(AuthError):
             self.auth.login("owner", OWNER_PASSWORD, totp.totp_at(secret, self.clock.t))
         # Après expiration, la connexion réussit et remet les compteurs à zéro.
         self.clock.advance(31)
         self.assertIn("token", self.auth.login("owner", OWNER_PASSWORD, totp.totp_at(secret, self.clock.t)))
-        reset = self.auth.store.get_user(owner_id)
+        reset = self.auth.store.get_owner()
         self.assertEqual(reset["failed_attempts"], 0)
         self.assertIsNone(reset["locked_until"])
         entries = self.auth.store.list_audit(200)
         auth_failures = [e for e in entries if e["action"] == "auth.login" and e["result"] == "denied"]
         self.assertTrue(any(e["details"].get("lock_seconds") == 60 for e in auth_failures))
+        self.assertEqual(owner_id, "owner")
 
     def test_backoff_increases_after_lock_expiry(self) -> None:
         bundle, secret, _ = self._enroll_owner()
-        owner_id = bundle["user"]["id"]
         for _ in range(5):
             with self.assertRaises(AuthError):
                 self.auth.login("owner", "Mauvais-Mot-De-Passe-99!")
         self.clock.advance(61)
         with self.assertRaises(AuthError):
             self.auth.login("owner", "Mauvais-Mot-De-Passe-99!")
-        locked = self.auth.store.get_user(owner_id)
+        locked = self.auth.store.get_owner()
         self.assertEqual(locked["failed_attempts"], 6)
         self.assertAlmostEqual(locked["locked_until"], self.clock.t + 120, places=3)
 
@@ -378,14 +377,19 @@ class LockoutTests(IdentityTestCase):
             messages.append(str(ctx.exception))
         self.assertEqual(messages[0], messages[1])
         self.assertEqual(messages[0], INVALID_CREDENTIALS)
+        # Avant tout enrôlement : même message générique, aucun indice.
+        self.auth.close()
+        self.auth = AuthService(self.root / "empty" / "core.db", self.secrets, now=self.clock)
+        with self.assertRaises(AuthError) as ctx:
+            self.auth.login("owner", OWNER_PASSWORD, "123456")
+        self.assertEqual(str(ctx.exception), INVALID_CREDENTIALS)
 
     def test_totp_failures_count_toward_lockout(self) -> None:
         bundle, secret, _ = self._enroll_owner()
-        owner_id = bundle["user"]["id"]
         for _ in range(5):
             with self.assertRaises(AuthError):
                 self.auth.login("owner", OWNER_PASSWORD, "000000")
-        locked = self.auth.store.get_user(owner_id)
+        locked = self.auth.store.get_owner()
         self.assertEqual(locked["failed_attempts"], 5)
         self.assertIsNotNone(locked["locked_until"])
         self.clock.advance(30)
@@ -396,7 +400,6 @@ class LockoutTests(IdentityTestCase):
 class RecoveryTests(IdentityTestCase):
     def test_recovery_rotates_password_totp_codes_and_revokes_sessions(self) -> None:
         bundle, secret, token = self._owner_session()
-        owner_id = bundle["user"]["id"]
         old_codes = bundle["recovery_codes"]
         # Deuxième session active pour vérifier la révocation globale.
         second_login = self._login_owner(secret)
@@ -408,7 +411,7 @@ class RecoveryTests(IdentityTestCase):
         self.assertNotEqual(new_secret, secret)
         self.assertEqual(len(new_codes), 10)
         self.assertTrue(set(old_codes).isdisjoint(set(new_codes)))
-        self.assertEqual(self.auth.store.count_unused_recovery_codes(owner_id), 10)
+        self.assertEqual(self.auth.store.count_unused_recovery_codes(), 10)
         # Toutes les sessions sont révoquées.
         for revoked in (token, second_token):
             with self.assertRaises(AuthenticationRequired):
@@ -427,7 +430,8 @@ class RecoveryTests(IdentityTestCase):
         self.clock.advance(30)
         login = self.auth.login("owner", OWNER_PASSWORD_2, totp.totp_at(new_secret, self.clock.t))
         self.assertIn("token", login)
-        # Ancien code de récupération inutilisable (compte re-confirmé : on vérifie via l'absence de code actif).
+        # Anciens codes de récupération invalidés.
+        self.clock.advance(61)
         with self.assertRaises(AuthError):
             self.auth.recover_owner(old_codes[1], "Encore-Un-Autre-Mot-77!")
         self._assert_no_secret_values(
@@ -449,87 +453,74 @@ class RecoveryTests(IdentityTestCase):
         # Code valide mais nouveau mot de passe faible : refusé sans consommer le code.
         with self.assertRaises(ValueError):
             self.auth.recover_owner(code, "court")
-        self.assertEqual(self.auth.store.count_unused_recovery_codes(bundle["user"]["id"]), 10)
+        self.assertEqual(self.auth.store.count_unused_recovery_codes(), 10)
         result = self.auth.recover_owner(code, OWNER_PASSWORD_2)
         self.assertEqual(result["user"]["role"], "owner")
 
     def test_recovery_locked_account_and_attempt_limit(self) -> None:
         bundle, secret, _ = self._enroll_owner()
-        owner_id = bundle["user"]["id"]
         code = bundle["recovery_codes"][0]
         for _ in range(5):
             with self.assertRaises(AuthError):
                 self.auth.recover_owner("AAAA-BBBB-CCCC", OWNER_PASSWORD_2)
-        locked = self.auth.store.get_user(owner_id)
+        locked = self.auth.store.get_owner()
         self.assertEqual(locked["failed_attempts"], 5)
         self.assertIsNotNone(locked["locked_until"])
         with self.assertRaises(AuthError) as ctx:
             self.auth.recover_owner(code, OWNER_PASSWORD_2)
         self.assertEqual(str(ctx.exception), RECOVERY_ERROR)
-        self.assertEqual(self.auth.store.count_unused_recovery_codes(owner_id), 10)
+        self.assertEqual(self.auth.store.count_unused_recovery_codes(), 10)
         entries = self.auth.store.list_audit(100)
         self.assertTrue(any(e["action"] == "auth.recovery" and e["result"] == "denied" for e in entries))
         self._assert_no_secret_values(code, OWNER_PASSWORD_2)
 
 
-class RbacAndSessionTests(IdentityTestCase):
-    def test_user_denied_all_admin_capabilities_and_owner_allowed(self) -> None:
-        bundle, secret, owner_token = self._owner_session()
-        created = self.auth.create_user(owner_token, "alice", USER_PASSWORD, "Alice")
-        self.assertEqual(created["role"], "user")
+class AdminPolicyAndSessionTests(IdentityTestCase):
+    def test_owner_allowed_all_admin_capabilities_and_unknown_refused(self) -> None:
+        bundle, secret, token = self._owner_session()
         for capability in ADMIN_CAPABILITIES:
-            self.assertTrue(self.auth.require(owner_token, capability))
-        user_login = self.auth.login("alice", USER_PASSWORD)
-        user_token = user_login["token"]
-        for capability in ADMIN_CAPABILITIES:
-            with self.assertRaises(PolicyError):
-                self.auth.require(user_token, capability)
-        denied = [
-            entry
-            for entry in self.auth.store.list_audit(500)
-            if entry["action"] == "policy.denied" and entry["result"] == "denied"
-        ]
-        self.assertGreaterEqual(len(denied), len(ADMIN_CAPABILITIES))
-        self.assertTrue(all(entry["actor_username"] == "alice" for entry in denied))
+            self.assertTrue(self.auth.require(token, capability))
         with self.assertRaises(PolicyError):
-            self.auth.require(owner_token, "admin.inconnue")
+            self.auth.require(token, "admin.inconnue")
+        # Sans jeton ou avec un jeton inventé : authentification requise.
+        with self.assertRaises(AuthenticationRequired):
+            self.auth.require("jeton-invente", "admin.users")
 
     def test_sensitive_capabilities_require_fresh_reauth(self) -> None:
-        created_ctx = self._owner_session()
-        bundle, secret, owner_token = created_ctx
+        bundle, secret, token = self._owner_session()
         # À la connexion, la fenêtre de ré-authentification est fraîche.
         for capability in SENSITIVE_CAPABILITIES:
-            self.assertTrue(self.auth.require(owner_token, capability))
+            self.assertTrue(self.auth.require(token, capability))
         self.clock.advance(121)
         for capability in SENSITIVE_CAPABILITIES:
             with self.assertRaises(ReauthRequired):
-                self.auth.require(owner_token, capability)
+                self.auth.require(token, capability)
         for capability in set(ADMIN_CAPABILITIES) - set(SENSITIVE_CAPABILITIES):
-            self.assertTrue(self.auth.require(owner_token, capability))
-        # Ré-authentification : mot de passe + TOTP obligatoires pour le propriétaire.
+            self.assertTrue(self.auth.require(token, capability))
+        # Ré-authentification : mot de passe + TOTP obligatoires.
         with self.assertRaises(AuthError):
-            self.auth.reauthenticate(owner_token, OWNER_PASSWORD)
+            self.auth.reauthenticate(token, OWNER_PASSWORD)
         self.clock.advance(30)
         with self.assertRaises(AuthError):
-            self.auth.reauthenticate(owner_token, OWNER_PASSWORD, "000000")
+            self.auth.reauthenticate(token, OWNER_PASSWORD, "000000")
         self.clock.advance(30)
-        fresh = self.auth.reauthenticate(owner_token, OWNER_PASSWORD, totp.totp_at(secret, self.clock.t))
+        fresh = self.auth.reauthenticate(token, OWNER_PASSWORD, totp.totp_at(secret, self.clock.t))
         self.assertIn("session", fresh)
         for capability in SENSITIVE_CAPABILITIES:
-            self.assertTrue(self.auth.require(owner_token, capability))
+            self.assertTrue(self.auth.require(token, capability))
         reauth_denied = [
             e for e in self.auth.store.list_audit(500) if e["action"] == "policy.reauth_required"
         ]
         self.assertTrue(reauth_denied)
 
-    def test_session_idle_absolute_logout_and_disable(self) -> None:
-        bundle, secret, owner_token = self._owner_session()
+    def test_session_idle_absolute_logout_and_change_password(self) -> None:
+        bundle, secret, token = self._owner_session()
         # Inactivité > 300 s
         self.clock.advance(301)
         with self.assertRaises(AuthenticationRequired):
-            self.auth.session_info(owner_token)
+            self.auth.session_info(token)
         # Expiration absolue malgré des contacts réguliers (8 h)
-        bundle2, secret2, token2 = self._owner_session_for_same_owner(secret, bundle)
+        token2 = self._login_owner(secret)["token"]
         for _ in range(143):
             self.clock.advance(200)
             self.auth.session_info(token2)
@@ -541,42 +532,25 @@ class RbacAndSessionTests(IdentityTestCase):
         self.assertTrue(self.auth.logout(token3)["ok"])
         with self.assertRaises(AuthenticationRequired):
             self.auth.session_info(token3)
-        # Désactivation d'un utilisateur : session révoquée + connexion refusée
-        owner_token4 = self._login_owner(secret)["token"]
-        created = self.auth.create_user(owner_token4, "alice", USER_PASSWORD, "Alice")
-        alice_token = self.auth.login("alice", USER_PASSWORD)["token"]
-        self.auth.set_user_disabled(owner_token4, created["id"], True)
-        with self.assertRaises(AuthenticationRequired):
-            self.auth.session_info(alice_token)
+        # Changement de mot de passe : sessions révoquées, nouveau mot de passe seul accepté.
+        token4 = self._login_owner(secret, advance=30)["token"]
         with self.assertRaises(AuthError):
-            self.auth.login("alice", USER_PASSWORD)
-        self.auth.set_user_disabled(owner_token4, created["id"], False)
-        self.assertIn("token", self.auth.login("alice", USER_PASSWORD))
-
-    def _owner_session_for_same_owner(self, secret: str, bundle: dict):
-        login = self._login_owner(secret)
-        return bundle, secret, login["token"]
-
-    def test_change_password_revokes_sessions(self) -> None:
-        bundle, secret, token = self._owner_session()
-        with self.assertRaises(AuthError):
-            self.auth.change_password(token, "Mauvais-Mot-De-Passe-99!", OWNER_PASSWORD_2, None)
+            self.auth.change_password(token4, "Mauvais-Mot-De-Passe-99!", OWNER_PASSWORD_2, None)
         self.clock.advance(30)
         code = totp.totp_at(secret, self.clock.t)
         with self.assertRaises(ValueError):
-            self.auth.change_password(token, OWNER_PASSWORD, "court", code)
-        result = self.auth.change_password(token, OWNER_PASSWORD, OWNER_PASSWORD_2, code)
+            self.auth.change_password(token4, OWNER_PASSWORD, "court", code)
+        result = self.auth.change_password(token4, OWNER_PASSWORD, OWNER_PASSWORD_2, code)
         self.assertTrue(result["ok"])
         self.assertGreaterEqual(result["sessions_revoked"], 1)
         with self.assertRaises(AuthenticationRequired):
-            self.auth.session_info(token)
+            self.auth.session_info(token4)
         with self.assertRaises(AuthError):
             self.auth.login("owner", OWNER_PASSWORD, totp.totp_at(secret, self.clock.t + 30))
         self.clock.advance(30)
-        login = self.auth.login("owner", OWNER_PASSWORD_2, totp.totp_at(secret, self.clock.t))
-        self.assertIn("token", login)
+        self.assertIn("token", self.auth.login("owner", OWNER_PASSWORD_2, totp.totp_at(secret, self.clock.t)))
 
-    def test_reauth_failures_and_logout_do_not_leak_session_token(self) -> None:
+    def test_reauth_replay_and_no_token_leak(self) -> None:
         bundle, secret, token = self._owner_session()
         info = self.auth.session_info(token)
         self.assertNotIn("token", info)
@@ -596,7 +570,7 @@ class RbacAndSessionTests(IdentityTestCase):
         login_code = totp.totp_at(secret, self.clock.t - 31)
         with self.assertRaises(AuthError):
             self.auth.reauthenticate(token, OWNER_PASSWORD, login_code)
-        self.assertEqual(self.auth.store.get_user(bundle["user"]["id"])["failed_attempts"], 1)
+        self.assertEqual(self.auth.store.get_owner()["failed_attempts"], 1)
         # Un code neuf est accepté, puis la déconnexion révoque la session.
         self.clock.advance(30)
         fresh_code = totp.totp_at(secret, self.clock.t)
@@ -608,35 +582,25 @@ class RbacAndSessionTests(IdentityTestCase):
         serialized_audit = json.dumps(self.auth.store.list_audit(500), ensure_ascii=False)
         self.assertNotIn(token, serialized_audit)
 
-    def test_create_user_validation_and_public_projection(self) -> None:
-        bundle, secret, owner_token = self._owner_session()
-        created = self.auth.create_user(owner_token, "alice", USER_PASSWORD, "Alice")
-        self.assertEqual(created["role"], "user")
-        self.assertEqual(created["recovery_codes_remaining"], 0)
-        with self.assertRaises(AuthError):
-            self.auth.create_user(owner_token, "ALICE", USER_PASSWORD)
-        with self.assertRaises(ValueError):
-            self.auth.create_user(owner_token, "bob", "court")
-        users = self.auth.list_users(owner_token)
-        self.assertEqual({u["username"] for u in users}, {"owner", "alice"})
-        serialized = json.dumps(users)
-        for forbidden in ("password_hash", "totp_secret", "code_hash", "totp_last_step", "failed_attempts", "locked_until", "scrypt$"):
+    def test_public_projection_has_no_secret_material(self) -> None:
+        bundle, secret, token = self._owner_session()
+        info = self.auth.session_info(token)
+        user = info["user"]
+        serialized = json.dumps(info)
+        for forbidden in ("password_hash", "scrypt$", "totp_secret", "code_hash", "totp_last_step"):
             self.assertNotIn(forbidden, serialized)
-        user_token = self.auth.login("alice", USER_PASSWORD)["token"]
-        with self.assertRaises(PolicyError):
-            self.auth.list_users(user_token)
-        with self.assertRaises(PolicyError):
-            self.auth.create_user(user_token, "bob", USER_PASSWORD)
+        self.assertEqual(user["role"], "owner")
+        self.assertTrue(user["totp_enabled"])
+        self.assertEqual(user["recovery_codes_remaining"], 10)
+        self.assertNotIn("token", info)
         with self.assertRaises(TypeError):
-            self.auth.list_users(user_token, role="owner")  # type: ignore[call-arg]
-        with self.assertRaises(AuthenticationRequired):
-            self.auth.list_users("jeton-invente")
+            self.auth.list_audit(token, role="owner")  # type: ignore[call-arg]
 
-    def test_session_context_forged_user_role_cannot_pass_policy(self) -> None:
+    def test_forged_non_owner_session_context_cannot_pass_policy(self) -> None:
         now = self.clock.t
         forged = SessionContext(
-            user_id="u1",
-            username="alice",
+            user_id="local-user",
+            username="utilisateur",
             role="user",
             created_at=now,
             last_seen_at=now,
@@ -648,7 +612,7 @@ class RbacAndSessionTests(IdentityTestCase):
         with self.assertRaises(PolicyError):
             self.auth.policy.require(forged, "admin.users", now=now)
         stale_owner = SessionContext(
-            user_id="o1",
+            user_id="owner",
             username="owner",
             role="owner",
             created_at=now,
@@ -661,38 +625,37 @@ class RbacAndSessionTests(IdentityTestCase):
         with self.assertRaises(ReauthRequired):
             self.auth.policy.require(stale_owner, "admin.secrets", now=now)
         self.assertTrue(self.auth.policy.require(stale_owner, "admin.logs", now=now))
-        with self.assertRaises(PolicyError):
+        with self.assertRaises(AuthenticationRequired):
             self.auth.policy.require(None, "admin.logs", now=now)
 
 
 class CeilingsAndAuditTests(IdentityTestCase):
     def test_ceiling_management_owner_only_and_audited(self) -> None:
-        bundle, secret, owner_token = self._owner_session()
-        result = self.auth.set_permission_ceiling(owner_token, "network.access", "denied", [str(self.root)])
+        bundle, secret, token = self._owner_session()
+        result = self.auth.set_permission_ceiling(token, "network.access", "denied", [str(self.root)])
         self.assertEqual(result["ceilings"].get("network.access"), "denied")
         self.assertEqual(self.auth.ceilings_map()["network.access"], "denied")
         rows = self.auth.store.list_ceilings()
         self.assertEqual(rows[0]["capability"], "network.access")
-        self.assertEqual(rows[0]["updated_by"], bundle["user"]["id"])
+        self.assertEqual(rows[0]["updated_by"], "owner")
         with self.assertRaises(ValueError):
-            self.auth.set_permission_ceiling(owner_token, "inconnue.capacite", "denied")
+            self.auth.set_permission_ceiling(token, "inconnue.capacite", "denied")
         with self.assertRaises(ValueError):
-            self.auth.set_permission_ceiling(owner_token, "files.delete", "allowed")
+            self.auth.set_permission_ceiling(token, "files.delete", "allowed")
         with self.assertRaises(ValueError):
-            self.auth.set_permission_ceiling(owner_token, "files.read", "bizarre")
-        self.auth.set_permission_ceiling(owner_token, "ai.external", "confirm")
-        self.auth.clear_permission_ceiling(owner_token, "ai.external")
+            self.auth.set_permission_ceiling(token, "files.read", "bizarre")
+        self.auth.set_permission_ceiling(token, "ai.external", "confirm")
+        self.auth.clear_permission_ceiling(token, "ai.external")
         self.assertNotIn("ai.external", self.auth.ceilings_map())
-        # Un utilisateur standard ne peut pas modifier les plafonds.
-        created = self.auth.create_user(owner_token, "alice", USER_PASSWORD)
-        user_token = self.auth.login("alice", USER_PASSWORD)["token"]
-        with self.assertRaises(PolicyError):
-            self.auth.set_permission_ceiling(user_token, "files.read", "denied")
+        # Sans session ADMIN valide, aucune modification de plafond n'est possible.
+        with self.assertRaises(AuthenticationRequired):
+            self.auth.set_permission_ceiling("jeton-invente", "files.read", "denied")
+        with self.assertRaises(AuthenticationRequired):
+            self.auth.clear_permission_ceiling("jeton-invente", "network.access")
         actions = [entry["action"] for entry in self.auth.store.list_audit(100)]
         self.assertIn("admin.ceiling_changed", actions)
         self.assertIn("admin.ceiling_cleared", actions)
-        self.assertIn("admin.user_created", actions)
-        self.assertTrue(created["id"])
+        self.assertEqual(bundle["user"]["id"], "owner")
 
     def test_audit_is_append_only(self) -> None:
         self.auth.audit.log(None, "system", "test.event", target="x", result="ok", details={"clé": "valeur"})
@@ -707,7 +670,7 @@ class CeilingsAndAuditTests(IdentityTestCase):
 
     def test_audit_details_are_redacted(self) -> None:
         self.auth.audit.log(
-            "actor1",
+            "owner",
             "owner",
             "test.redaction",
             target="cible",
@@ -732,17 +695,22 @@ class CeilingsAndAuditTests(IdentityTestCase):
         self.assertEqual(row["details"]["nested"]["safe"], "visible")
         self.assertEqual(row["details"]["safe_count"], 3)
         serialized = json.dumps(row, ensure_ascii=False)
-        for raw in ("Secret-Password-42!", "JBSWY3DPEHPK3PXP", "ABCD-EFGH-IJKL", "jeton-tres-secret", "sk-secret-key", "valeur-cachee"):
+        for raw in (
+            "Secret-Password-42!",
+            "JBSWY3DPEHPK3PXP",
+            "ABCD-EFGH-IJKL",
+            "jeton-tres-secret",
+            "sk-secret-key",
+            "valeur-cachee",
+        ):
             self.assertNotIn(raw, serialized)
 
     def test_list_audit_requires_admin_logs(self) -> None:
-        bundle, secret, owner_token = self._owner_session()
-        self.auth.create_user(owner_token, "alice", USER_PASSWORD)
-        entries = self.auth.list_audit(owner_token, 10)
+        bundle, secret, token = self._owner_session()
+        entries = self.auth.list_audit(token, 10)
         self.assertTrue(any(e["action"] == "auth.login" for e in entries))
-        user_token = self.auth.login("alice", USER_PASSWORD)["token"]
-        with self.assertRaises(PolicyError):
-            self.auth.list_audit(user_token, 10)
+        with self.assertRaises(AuthenticationRequired):
+            self.auth.list_audit("jeton-invente", 10)
 
     def test_effective_mode_helpers(self) -> None:
         self.assertEqual(effective_mode("allowed", None), "allowed")
@@ -765,11 +733,24 @@ class StorageAndWindowsTests(IdentityTestCase):
         base = self.root / "layout"
         self.assertEqual(core_db_path(base), base / "core" / "core.db")
         self.assertEqual(core_secrets_path(base), base / "core" / "secrets.json")
-        self.assertEqual(users_dir(base), base / "users")
-        self.assertEqual(user_profile_dir("abc123", base), base / "users" / "abc123")
-        for bad in ("", "..", ".", "../evil", "a/b", "a\\b", "x\x00y"):
-            with self.assertRaises(ValueError):
-                user_profile_dir(bad, base)
+        self.assertEqual(profiles_dir(base), base / "profiles")
+        self.assertEqual(profile_dir("travail", base), base / "profiles" / "travail")
+        self.assertEqual(default_profile_dir(base), base / "profiles" / "local")
+        self.assertEqual(profile_dir(root=base), base / "profiles" / "local")
+        for bad in (
+            "",
+            "..",
+            ".",
+            "../evil",
+            "a/b",
+            "a\\b",
+            "x\x00y",
+            "Majuscule",
+            "-tiret",
+            "a" * 33,
+        ):
+            with self.assertRaises(ValueError, msg=bad):
+                profile_dir(bad, base)
         legacy = ensure_dirs(base)
         self.assertEqual(
             set(legacy.keys()),
@@ -778,19 +759,32 @@ class StorageAndWindowsTests(IdentityTestCase):
         self.assertTrue(legacy["logs"].is_dir())
         self.assertTrue(legacy["db"].parent.is_dir())
 
-    def test_core_schema_creation_is_idempotent_and_refuses_newer_version(self) -> None:
+    def test_core_schema_is_admin_only_idempotent_and_versioned(self) -> None:
         base = self.root / "schema"
         path = core_db_path(base)
         store = IdentityStore(path)
         self.assertEqual(store.schema_version, CORE_SCHEMA_VERSION)
-        self.assertEqual(len(store.query("SELECT name FROM roles ORDER BY name")), 2)
-        owner_caps = store.query("SELECT capability FROM role_capabilities WHERE role = 'owner'")
-        self.assertEqual({row["capability"] for row in owner_caps}, set(ADMIN_CAPABILITIES))
-        self.assertEqual(store.query("SELECT capability FROM role_capabilities WHERE role = 'user'"), [])
+        tables = {
+            row["name"]
+            for row in store.query("SELECT name FROM sqlite_master WHERE type = 'table'")
+        }
+        self.assertIn("admin_owner", tables)
+        self.assertIn("permission_ceilings", tables)
+        self.assertIn("recovery_codes", tables)
+        self.assertIn("admin_audit", tables)
+        # Aucune table de comptes/rôles utilisateurs standards.
+        self.assertNotIn("users", tables)
+        self.assertNotIn("roles", tables)
+        triggers = {
+            row["name"]
+            for row in store.query("SELECT name FROM sqlite_master WHERE type = 'trigger'")
+        }
+        self.assertIn("admin_audit_no_update", triggers)
+        self.assertIn("admin_audit_no_delete", triggers)
         store.close()
         reopened = IdentityStore(path)
         self.assertEqual(reopened.schema_version, CORE_SCHEMA_VERSION)
-        self.assertEqual(len(reopened.query("SELECT name FROM roles")), 2)
+        self.assertEqual(len(reopened.query("SELECT name FROM sqlite_master WHERE type = 'table'")), 5)
         reopened.close()
         newer = base / "newer.db"
         conn = sqlite3.connect(str(newer))

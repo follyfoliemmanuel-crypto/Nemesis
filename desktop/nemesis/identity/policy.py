@@ -4,12 +4,13 @@ from typing import Any, Dict, Optional
 
 from nemesis.security.permissions import CAPABILITIES, LOCKED_CAPABILITIES, MODES
 
-ROLES = ("owner", "user")
+# NEMESIS ADMIN est réservé au propriétaire unique de l'installation.
+ROLES = ("owner",)
 OWNER_ROLE = "owner"
 
 ADMIN_CAPABILITIES: Dict[str, Dict[str, str]] = {
-    "admin.users": {"label": "Gestion des utilisateurs", "description": "Créer, désactiver et gérer les comptes locaux."},
-    "admin.roles": {"label": "Rôles et permissions", "description": "Gérer les plafonds globaux de permissions."},
+    "admin.users": {"label": "Profils locaux", "description": "Gérer les profils locaux sans connexion."},
+    "admin.roles": {"label": "Permissions et plafonds", "description": "Gérer les plafonds globaux de permissions."},
     "admin.database": {"label": "Base de données", "description": "Sauvegarde, intégrité, export, compactage encadrés."},
     "admin.ai": {"label": "Fournisseurs IA", "description": "Configurer les fournisseurs et modèles d'intelligence artificielle."},
     "admin.services": {"label": "Services et API", "description": "Configurer le Hub Cloud, le dépôt de mises à jour et les services."},
@@ -23,7 +24,7 @@ ADMIN_CAPABILITIES: Dict[str, Dict[str, str]] = {
     "admin.updates": {"label": "Mises à jour", "description": "Gérer les mises à jour et versions de NEMESIS."},
 }
 
-# Capacités exigeant une ré-authentification récente (mot de passe + TOTP pour le propriétaire).
+# Capacités exigeant une ré-authentification récente (mot de passe + TOTP).
 SENSITIVE_CAPABILITIES = frozenset(
     {
         "admin.users",
@@ -85,7 +86,7 @@ def effective_mode(local_mode: str, ceiling_mode: Optional[str]) -> str:
 
 
 class PolicyEngine:
-    """Contrôle d'accès du CORE : rôles, capacités d'administration, ré-authentification."""
+    """Contrôle d'accès du CORE : capacités d'administration réservées au propriétaire, ré-authentification."""
 
     def __init__(self, audit: Any = None, *, reauth_window_seconds: int | float = 120) -> None:
         self.audit = audit

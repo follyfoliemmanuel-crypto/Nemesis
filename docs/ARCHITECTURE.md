@@ -170,31 +170,43 @@ La base est accessible uniquement par le processus NEMESIS. Les sauvegardes se f
 - Aucune installation silencieuse de mise à jour (téléchargement vérifié SHA-256 + lancement manuel de l'installateur).
 - Aucune synchronisation multi-utilisateurs du Hub Cloud (le Hub reste un module facultatif mono-agent ; le Desktop est le produit principal).
 
-## 8. Socle d'identité multi-utilisateurs (NEMESIS 1.1.0 — Lot 1)
+## 8. Identité administrateur, runtime et profils locaux (NEMESIS 1.1.0 — Lots 1-2)
 
-> Bibliothèque `desktop/nemesis/identity/` livrée et testée (71 tests noyau verts). Elle n'est **pas encore branchée** à `NemesisService` ni à l'interface : le branchement et l'arborescence `core/` + `users/<uuid>/` arrivent aux Lots 2 et 3, les deux interfaces au Lot 4. Le comportement v1.0.0 reste inchangé.
+> **Architecture corrigée** : NEMESIS USER n'a ni compte ni mot de passe (démarrage direct dans un profil local) ; NEMESIS ADMIN est le seul portail authentifié (propriétaire unique). Les paquets `desktop/nemesis/identity/` et `desktop/nemesis/runtime/` sont livrés et testés (84 tests noyau verts) mais **pas encore branchés** aux ponts pywebview ni aux deux interfaces (Lots 3-4) : le comportement visible de la v1.0.0 reste inchangé.
 
-### Paquet `nemesis.identity`
+### Paquet `nemesis.identity` (propriétaire uniquement)
 
 | Module | Rôle |
 |---|---|
-| `passwords.py` | Hachage/vérification scrypt (paramètres bornés, comparaison en temps constant), politique de mot de passe propriétaire/utilisateur |
+| `passwords.py` | Hachage/vérification scrypt (paramètres bornés, comparaison en temps constant), politique de mot de passe du propriétaire (≥ 12 caractères, ≥ 3 classes) |
 | `totp.py` | HOTP/TOTP RFC 4226/6238 (SHA-1, 6 chiffres, 30 s, fenêtre ±1 pas, anti-rejeu), URI `otpauth://`, secret base32 |
 | `recovery.py` | Génération de 10 codes de récupération à usage unique, normalisation, hachage/vérification |
-| `sessions.py` | `SessionManager` / `SessionContext` : jetons aléatoires, expiration d'inactivité et absolue, révocation, suivi de ré-authentification |
-| `store.py` | `IdentityStore` : `core/core.db`, schéma v1 versionné par `PRAGMA user_version`, comptes, rôles, plafonds, codes de récupération, audit append-only (déclencheurs SQLite) |
-| `policy.py` | 13 capacités `admin.*`, capacités sensibles (ré-authentification), règle propriétaire unique, calcul du mode le plus restrictif, exceptions `PolicyError`/`AuthenticationRequired`/`ReauthRequired` |
+| `sessions.py` | `SessionManager` / `SessionContext` : jetons aléatoires, expiration d'inactivité et absolue, révocation, suivi de ré-authentification (rôle `owner`) |
+| `store.py` | `IdentityStore` : `core/core.db`, schéma v1 versionné par `PRAGMA user_version` (`admin_owner` unique, `permission_ceilings`, `recovery_codes`, `admin_audit` append-only) |
+| `policy.py` | 13 capacités `admin.*`, 8 capacités sensibles (ré-authentification), règle propriétaire unique (`ROLES = ("owner",)`), calcul du mode le plus restrictif, exceptions `PolicyError`/`AuthenticationRequired`/`ReauthRequired` |
 | `audit.py` | `AdminAudit` : journalisation expurgée (clés sensibles masquées, valeurs tronquées) |
-| `auth.py` | `AuthService` : enrôlement/connexion du propriétaire, comptes utilisateurs, sessions, ré-authentification, changement de mot de passe, récupération, plafonds, audit |
+| `auth.py` | `AuthService` : enrôlement/connexion du propriétaire (TOTP obligatoire), sessions, ré-authentification, changement de mot de passe, récupération, plafonds, audit — aucune API de compte standard |
 
-### Intégrations ciblées
+### Paquet `nemesis.runtime` (Lot 2)
 
-- **`core/paths.py`** : ajout de `core_dir()`, `core_db_path()`, `core_secrets_path()`, `users_dir()`, `user_profile_dir(user_id)` (validation stricte de l'identifiant) ; `ensure_dirs()` et l'arborescence v1.0 sont inchangés.
+| Module | Rôle |
+|---|---|
+| `profiles.py` | `LocalProfile`, validation stricte de l'identifiant (`[a-z0-9][a-z0-9_-]{0,31}`), `ensure_profile`, `list_profiles`, `create_profile`, `rename_profile`, `delete_profile` (profil `local` protégé) ; `profile.json` sans aucune donnée d'authentification |
+| `migration.py` | Détection v1.0, sauvegarde zip préalable dans `backups/`, copie vers `profiles/local/` (racine intacte), refus d'écraser un profil non vide, marqueur idempotent `core/migration.json`, `restore_backup()` protégé contre les traversées de chemin |
+| `core_runtime.py` | `CoreRuntime` : possède `core/`, migration automatique optionnelle, plafonds lus/cachés sans créer `core.db`, `ceilings_provider()` fail-closed, `owner_configured()`, `auth_service()` paresseux, `open_profile()` |
+| `user_runtime.py` | `UserRuntime` : un par profil local, enveloppe `NemesisService(data_dir=profil, auto_legacy=False, ceilings_provider=core.ceilings_provider)`, `start()`/`stop()`, aucune session ni jeton ; ne reçoit jamais `core/core.db` |
+
+### Intégrations
+
+- **`core/paths.py`** : ajout de `core_dir()`, `core_db_path()`, `core_secrets_path()`, `profiles_dir()`, `profile_dir(profile_id)` (validation stricte), `default_profile_dir()` ; `ensure_dirs()` et l'arborescence v1.0 sont inchangés.
 - **`security/permissions.py`** : `PermissionManager(..., ceilings_provider=None)` optionnel. Sans fournisseur, comportement v1.0 identique. Avec fournisseur, `check()` applique le plafond global (le plus restrictif gagne, y compris sur `override="auto"`) et `set()` refuse de dépasser le plafond ; erreur ou valeur invalide du fournisseur → `denied`. `files.delete` et `programs.execute` restent verrouillés.
-- **Stockage prévu** : `core/core.db` (identité) et `core/secrets.json` (secret TOTP chiffré DPAPI, clé `identity.totp.<user_id>`) ; les profils `users/<uuid>/` restent à créer au Lot 2.
-- **Schéma `core.db` v1** : `users`, `roles`, `role_capabilities`, `permission_ceilings`, `recovery_codes`, `admin_audit` (+ index et déclencheurs). Une base plus récente que l'application est refusée ; l'initialisation est idempotente.
+- **`api/service.py`** : paramètre optionnel `ceilings_provider` transmis à `PermissionManager` (défaut `None`).
+- **Stockage** : `core/core.db` (propriétaire, plafonds, audit), `core/secrets.json` (secret TOTP chiffré DPAPI, clé `identity.totp.owner`), `profiles/<id>/` (données du profil local).
+- **Schéma `core.db` v1** : `admin_owner`, `permission_ceilings`, `recovery_codes`, `admin_audit` (+ index et déclencheurs). Une base plus récente que l'application est refusée ; l'initialisation est idempotente.
 
 ### Tests
 
-- `desktop/tests/test_identity.py` (34 tests) : scrypt, politique, vecteurs RFC 6238, anti-rejeu TOTP, codes de récupération, verrouillage progressif persistant, sessions (inactivité/absolue/révocation/désactivation), ré-authentification, RBAC anti-escalade, audit append-only et expurgé, schéma, DPAPI Windows.
+- `desktop/tests/test_identity.py` (33 tests) : scrypt, politique propriétaire, vecteurs RFC 6238, anti-rejeu TOTP, codes de récupération, verrouillage progressif persistant, sessions (inactivité/absolue/révocation), ré-authentification, politique anti-escalade, audit append-only et expurgé, schéma propriétaire unique, DPAPI Windows.
 - `desktop/tests/test_permission_ceilings.py` (8 tests) : plafonds `denied`/`confirm`/`allowed`, verrouillage `files.delete`/`programs.execute`, fail-closed, scopes, non-régression sans fournisseur.
+- `desktop/tests/test_runtime.py` (8 tests) : démarrage USER sans compte ni `core.db`, absence de données d'auth dans les profils, isolation A/B, plafonds appliqués côté USER, fail-closed sur base corrompue, aucune surface admin exposée, propriétaire indépendant et optionnel.
+- `desktop/tests/test_migration.py` (6 tests) : détection v1.0, sauvegarde zip, copie sans déplacement, racine intacte, idempotence, refus d'écrasement, retour arrière, rejet des chemins malveillants, ouverture du profil migré.

@@ -19,8 +19,8 @@ _MAX_N = 2 ** 15
 _MAX_R = 16
 _MAX_P = 4
 
+# Politique du propriétaire (seul compte authentifié de NEMESIS ADMIN).
 MIN_OWNER_PASSWORD_LEN = 12
-MIN_USER_PASSWORD_LEN = 8
 MAX_PASSWORD_LEN = 256
 
 # Mots de passe triviaux refusés (comparaison en minuscules).
@@ -119,17 +119,16 @@ def verify_password(password: str, encoded: str) -> bool:
     return hmac.compare_digest(actual, expected)
 
 
-def validate_password_policy(password: str, role: str, *, username: Optional[str] = None) -> None:
-    """Applique la politique de robustesse des mots de passe. Lève ValueError si non conforme."""
+def validate_password_policy(password: str, *, username: Optional[str] = None) -> None:
+    """Politique de robustesse du mot de passe administrateur. Lève ValueError si non conforme."""
     if not isinstance(password, str) or not password:
         raise ValueError("Mot de passe requis.")
-    if role not in ("owner", "user"):
-        raise ValueError("Rôle inconnu pour la politique de mot de passe.")
     if len(password) > MAX_PASSWORD_LEN:
         raise ValueError("Mot de passe trop long.")
-    minimum = MIN_OWNER_PASSWORD_LEN if role == "owner" else MIN_USER_PASSWORD_LEN
-    if len(password) < minimum:
-        raise ValueError(f"Le mot de passe doit contenir au moins {minimum} caractères.")
+    if len(password) < MIN_OWNER_PASSWORD_LEN:
+        raise ValueError(
+            f"Le mot de passe doit contenir au moins {MIN_OWNER_PASSWORD_LEN} caractères."
+        )
     classes = sum(
         (
             any(ch.islower() for ch in password),
@@ -138,10 +137,9 @@ def validate_password_policy(password: str, role: str, *, username: Optional[str
             any(not ch.isalnum() for ch in password),
         )
     )
-    required_classes = 3 if role == "owner" else 2
-    if classes < required_classes:
+    if classes < 3:
         raise ValueError(
-            f"Le mot de passe doit mélanger au moins {required_classes} types de caractères "
+            "Le mot de passe doit mélanger au moins 3 types de caractères "
             "(minuscules, majuscules, chiffres, symboles)."
         )
     if len(set(password)) < 4:

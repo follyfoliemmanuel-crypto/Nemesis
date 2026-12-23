@@ -27,7 +27,7 @@ Légende : `⬜ non commencé` · `🟡 partiel` · `✅ réalisé / validé` ·
 | 16 | Mise à jour et distribution | 🟡 | v1.0 | Releases GitHub + SHA-256 ; manquent manifeste signé, signature numérique, canaux, rollback, anti-downgrade |
 | 17 | UX, accessibilité, onboarding | 🟡 | v1.1 | Onboarding, thèmes, responsive ; manquent audit accessibilité, aide intégrée, page Modules |
 | 18 | Tests complets et durcissement | 🟡 | continu | 29 tests noyau + 9 tests agent + smoke UI ; manquent E2E, performance, compatibilité Windows |
-| 19 | Bêta publique | 🟡 | bêta | Dépôt public créé et `main` poussé (23/12/2026) ; manquent release/bêta publiée, guide utilisateur final et support |
+| 19 | Bêta publique | 🟡 | bêta | Dépôt public créé et `main` poussé (23/12/2026) ; **CI verte** (run `51318328727` : tests noyau, UI, packaging) ; manquent release/bêta publiée, guide utilisateur final et support |
 | 20 | Version 1.0 stable | ⬜ | v1.0 | Critères du cahier non encore atteints (CORE, Windows Control, binaires signés) |
 | 21 | Maintenance et évolutions | ⬜ | continu | Politique de maintenance, gouvernance, rythme de versions |
 
@@ -57,3 +57,4 @@ Légende : `⬜ non commencé` · `🟡 partiel` · `✅ réalisé / validé` ·
 |---|---|---|---|
 | 23/12/2026 | 0 | Audit et sauvegarde produits | Validation utilisateur attendue |
 | 23/12/2026 | 0 | Audit et décisions validés par l'utilisateur | Recette manuelle en cours avant lancement de la Phase 1 |
+| 23/12/2026 | 19 | Dépôt GitHub public `follyfoliemmanuel-crypto/Nemesis` créé, `main` poussé ; CI verte (`51318328727` : tests noyau, UI, packaging) | Correction préalable : comparaison des chemins normalisés (noms courts 8.3 Windows) dans un test |

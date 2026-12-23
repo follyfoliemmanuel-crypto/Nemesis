@@ -1,6 +1,6 @@
 # Phase « NEMESIS ADMIN & NEMESIS USER » — audit de l'existant et plan de réalisation
 
-> Statut : **architecture corrigée validée le 23/12/2026** — Lots 1 et 2 livrés et testés.
+> Statut : **architecture corrigée validée le 23/12/2026** — Lots 1, 2 et 3 livrés et testés ; Lot 4 (interfaces) à venir.
 > Base : `main` (CI verte), NEMESIS **1.1.0**.
 > Ce document complète le cahier des charges officiel ; il ne le remplace pas.
 
@@ -290,7 +290,7 @@
 | 0 — Audit et validation | ✅ Terminé | Audit + plan validés, architecture corrigée le 23/12/2026 |
 | 1 — Socle CORE identité administrateur, sessions, audit | ✅ Terminé (recentré) | `nemesis.identity` réservé au propriétaire ; 33 tests identité + 8 tests plafonds |
 | 2 — Données séparées, profils sans connexion, runtime, migration | ✅ Terminé | `nemesis.runtime` ; 8 tests runtime + 6 tests migration ; **84 tests noyau verts** |
-| 3 — Ponts séparés, backend d'administration et passerelle IA partagée | 🟡 Confirmé, architecture IA mise à jour à valider | Périmètre §3.6 + ci-dessous |
+| 3 — Ponts séparés, backend d'administration et passerelle IA partagée | ✅ Terminé | `nemesis.admin`, `UserBridge`/`AdminBridge`, `AIGateway` ; 6 tests passerelle + 20 tests ponts ; **110 tests noyau verts** |
 | 4 — Interface USER, interface ADMIN et authentification propriétaire | ⚪ Non commencé | — |
 | 5 — Modules, drapeaux et extensions | ⚪ Non commencé | — |
 | 6 — Performances et stabilité | ⚪ Non commencé | — |
@@ -308,12 +308,16 @@
 - Tests : `test_runtime.py` (8) et `test_migration.py` (6) ; `test_identity.py` réécrit propriétaire (33).
 - **Correction IA du 23/12/2026 intégrée au plan du Lot 2** : la configuration fournisseurs/clés n'est plus une donnée de profil ; `profiles/<id>/` ne conserve que mémoire/préférences/consentement IA. Le câblage effectif de la passerelle IA partagée dans `UserRuntime` et le retrait des méthodes de configuration IA du pont USER sont réalisés au Lot 3 ; d'ici là, le comportement autonome de `NemesisService` reste inchangé pour la compatibilité v1.0.0.
 
-### Lots 3 à 7 (corrigés, non commencés)
-- **Lot 3 — Ponts séparés, backend admin et passerelle IA partagée** :
-  - `api/user_bridge.py` : liste blanche USER, aucune méthode admin, aucune identité ; expose l'usage IA (`ai_status`, `ai_chat`, `ai_generate_rule`, `ai_clear_memory`) sans `ai_configure`/`ai_probe`/gestion de clés.
-  - `api/admin_bridge.py` + `admin/` : connexion propriétaire, session liée au pont/fenêtre, ré-auth, plafonds, profils locaux sans compte, **fournisseurs IA (CRUD, clés en écriture seule, modèles, paramètres globaux, quotas, activation, probe, erreurs/stats)**, secrets en écriture seule, base encadrée, modules/drapeaux/extensions (socle), logs/audit/métriques, paramètres globaux, mises à jour.
-  - `ai/` + `runtime/` : configuration IA globale dans `core/` (`config.json` non secret, clés DPAPI dans `core/secrets.json`, `ai_metrics.json`), passerelle partagée injectée dans `UserRuntime` (sélection du fournisseur activé, vérification permissions `ai.external`/`network.access` effectives, consentement explicite + notice, quotas côté Python, erreurs structurées si indisponible, statistiques expurgées), `AIManager` compatible mode autonome.
-  - `app.py` : instanciation des ponts. Tests : méthodes admin absentes du pont USER, appel forgé refusé, session requise/expirée, ré-auth, secrets jamais retournés, audit, IA USER sans clé ni paramètre technique, refus/indisponibilité sans fournisseur, consentement externe, quotas, plafonds, étanchéité IA ↔ admin.
+### Lot 3 — Ponts séparés, backend admin et passerelle IA partagée (livré)
+- `api/user_bridge.py` (`UserBridge`) : **liste blanche stricte de 39 méthodes** (vérifiée par test), aucune méthode admin ni identité ; expose l'usage IA (`ai_status`, `ai_set_preferences`, `ai_chat`, `ai_generate_rule`, `ai_clear_memory`) sans `ai_configure`/`ai_probe`/gestion de clés. Les réponses sont assainies : `config.ai` limité à `consent_acknowledged`/`memory_enabled`, `app` sans chemins techniques, `services` sans URL/identifiants/dépôt de mise à jour ; méthodes retirées : `configure_services`, `test_cloud`, `sync_cloud_now`, `check_updates`, `download_update`, `export_data`, `export_config`, `backup_database`, `restore_config`, `wipe_local_data`, `open_url`, `open_data_folder`, `ai_configure`, `ai_probe`. `ai_set_preferences` n'accepte que des booléens `consent`/`memory_enabled` ; `update_settings` et `complete_onboarding` n'acceptent que les clés personnelles (les champs IA techniques forgés sont ignorés).
+- `api/admin_bridge.py` (`AdminBridge`) + `nemesis/admin/service.py` (`AdminService`, `sanitize_text`, listes blanches SQL/secrets) : enrôlement/connexion propriétaire, session tenue côté Python et liée au pont (`_bind_window` révoque à la fermeture de la fenêtre), jeton dans un attribut privé jamais retourné à l'UI, aucune méthode publique n'accepte `token`/`role`/`user_id`, `lock()`, `session_status()` sans exception si absent/expiré, ré-authentification (120 s) pour les 8 capacités sensibles, plafonds, profils locaux CRUD et permissions encadrées par les plafonds, `admin.ai*` (fournisseurs, clés en écriture seule, modèles, paramètres globaux, quotas, activation, `probe`, métriques/erreurs expurgées, reset), secrets en écriture seule (préfixes réservés `identity.`/`ai.key.` interdits, valeurs jamais retournées), base encadrée (intégrité, sauvegarde, `VACUUM`, export expurgé, tables/lignes en liste blanche), modules/drapeaux/extensions (socle, `applied=False`), logs techniques expurgés, paramètres globaux, mises à jour (vérification, téléchargement conditionné à une empreinte SHA-256 publiée).
+- `core/global_config.py` + `core/paths.py` : `GlobalConfigStore` pour `core/config.json` (non secret) et chemins `core/config.json` et `core/ai_metrics.json` ; lecture paresseuse (aucun fichier créé au simple démarrage USER).
+- `ai/gateway.py` + `ai/providers.py` : `AIGateway` (statut admin, fournisseur actif, mutations, clés DPAPI `ai.key.<provider>`, quotas quotidiens global et par profil contrôlés avant tout appel réseau, métriques atomiques expurgées dans `core/ai_metrics.json`, `invoke`, `probe`). `AIManager` fonctionne en mode passerelle (USER) ou autonome (compatibilité v1.0) ; en mode passerelle, `has_key` retourne toujours `False`, le profil ne fournit ni `provider` ni clé ni URL, `consent_acknowledged` n'est exigé que pour un fournisseur externe (Ollama local reste utilisable hors ligne), `explicit_consent` reste requis pour chaque envoi, et l'historique exposé est limité à `role/content/created_at`.
+- `runtime/core_runtime.py`, `runtime/user_runtime.py`, `api/service.py` : `CoreRuntime` expose `global_config()`, `secrets_store()`, `ai_gateway()` (avec coffre et vérificateur réseau injectables pour les tests) ; `UserRuntime` injecte la passerelle globale + `profile_id` dans `NemesisService`/`AIManager` ; `NemesisService(ai_gateway=..., profile_id=...)` et `ai_set_preferences()` ; sans passerelle, le comportement v1.0 est conservé (29 tests `test_desktop` inchangés).
+- `app.py` : `run_desktop(debug=False, admin=False, profile_id="local")` instancie `CoreRuntime()` puis `AdminBridge` si `--admin`, sinon `UserRuntime` + `UserBridge` ; CLI `--admin` et `--profile` ; `js_api=bridge` (plus de pont unique `service`) ; `--check` passe par `CoreRuntime` + `UserRuntime` ; verrouillage de la session ADMIN et arrêt propre en fin d'exécution.
+- **Tests (26 nouveaux)** : `test_ai_gateway.py` (6) — lecture seule sans création de fichiers, validation des fournisseurs/URL/délais, clés uniquement dans le coffre, quotas bloquant avant tout appel, métriques expurgées/persistantes/atomiques, `probe` hors ligne. `test_bridges.py` (20) — liste blanche exacte du pont USER et absence d'attributs/méthodes admin ou d'identité, refus des arguments forgés (`token`/`role`/`user_id`), session requise/expirée/verrouillée/fermée avec la fenêtre, session non partagée entre ponts, ré-authentification sensible, secrets jamais retournés (clés, TOTP, inventaire), audit expurgé, profils/plafonds, services/modules/drapeaux/extensions, base encadrée et export expurgé, logs expurgés et mise à jour sans SHA-256 refusée, changement de mot de passe et récupération, indisponibilité IA structurée sans fournisseur, permissions `ai.external`/`network.access`, consentement + notice, mémoire de conversation, Ollama local sans consentement externe, quotas global/par profil, pannes expurgées, isolation admin/IA, profil migré ignoré, absence de `core.db`/`core/config.json`/`core/secrets.json`/`core/ai_metrics.json` après démarrage et usage USER.
+
+### Lots 4 à 7 (non commencés)
 - **Lot 4 — Interfaces** : `index.html` USER (démarrage direct, aucun écran de connexion, onboarding conservé, sections simplifiées dont assistant IA complet avec notice de consentement et état d'indisponibilité, sélecteur de profil optionnel) et `admin.html` ADMIN (connexion propriétaire / premier enrôlement TOTP + codes, sections d'administration complètes dont gestion des fournisseurs IA/modèles/clés/quotas/stats, verrouillage auto) ; deux fenêtres ; typecheck/build + recette manuelle.
 - **Lot 5 — Modules, drapeaux, extensions** : registre honnête des 11 modules, drapeaux appliqués dans le CORE, registre d'extensions et autorisations par profil ; runtime isolé laissé à la Phase 15.
 - **Lot 6 — Performances et stabilité** : benchmark préalable, découpage `get_bootstrap`, polling allégé, lazy loading, réglages SQLite, tâches longues hors fil UI, mesures avant/après.
@@ -346,7 +350,7 @@
 
 | Module | État après cette phase | Précision |
 |---|---|---|
-| 1. NEMESIS CORE | 🟡 Partiel | Identité admin, plafonds, profils locaux, runtime, migration livrés ; ponts/UI (Lots 3-4), planificateur/orchestrateur complets restent Phase 5 |
+| 1. NEMESIS CORE | 🟡 Partiel | Identité admin, plafonds, profils locaux, runtime, migration, ponts USER/ADMIN et backend admin livrés (Lots 1-3) ; UI dédiée (Lot 4) et planificateur/orchestrateur complets restent Phase 5 |
 | 2. Windows Control | 🟡 Partiel | Fichiers uniquement (tri, renommage, déplacement, undo, doublons) |
 | 3. Document Manager | 🟡 Partiel | PDF + Excel ; Word, texte, métadonnées, recherche, OCR, conversions non commencés |
 | 4. PC Monitor | ⚪ Non commencé | Les métriques admin ne constituent pas PC Monitor |
@@ -387,15 +391,16 @@
 
 ## 11. Preuves de fonctionnement
 
-- Exécution locale : `desktop\.venv\Scripts\python.exe -m unittest discover -s tests` → **84 tests OK** (29 `test_desktop` + 33 `test_identity` + 8 `test_permission_ceilings` + 8 `test_runtime` + 6 `test_migration`).
-- Agent Windows : 9/9 OK (inchangé). UI : `npm run typecheck` OK (inchangée).
-- CI GitHub : verte sur les 3 jobs (tests noyau Python 3.13, interface typecheck+build, packaging Windows exe+installateur).
-- Limites assumées : l'isolation entre profils locaux est applicative (compte Windows partagé) ; NEMESIS USER n'offre volontairement aucun contrôle d'accès entre profils locaux.
+- Exécution locale (Lot 3) : `desktop\.venv\Scripts\python.exe -m unittest discover -s tests` → **110 tests OK** (29 `test_desktop` + 33 `test_identity` + 8 `test_permission_ceilings` + 8 `test_runtime` + 6 `test_migration` + 6 `test_ai_gateway` + 20 `test_bridges`).
+- Vérifications associées : `nemesis_desktop.py --check` et `--version` OK (NEMESIS 1.1.0, aucun fichier admin créé au simple lancement USER).
+- Agent Windows : 9/9 OK (inchangé). UI : `npm run typecheck` OK (inchangée, `ui-src` toujours en 1.0.0 ; la refonte est au Lot 4).
+- CI GitHub : verte sur les 3 jobs (tests noyau Python 3.13, interface typecheck+build, packaging Windows exe+installateur) après le commit du Lot 3.
+- Limites assumées : l'isolation entre profils locaux est applicative (compte Windows partagé) ; NEMESIS USER n'offre volontairement aucun contrôle d'accès entre profils locaux. Les interfaces dédiées USER/ADMIN ne sont pas encore livrées (Lot 4) : l'UI embarquée reste celle de la v1.0.0.
 
 ---
 
 ## 12. Prochaine étape
 
-1. Lots 1 et 2 livrés et vérifiés ; architecture IA mise à jour présentée (configuration globale ADMIN, usage complet USER via passerelle CORE).
-2. Lot 3 confirmé : implémenter les ponts USER/ADMIN, le backend d'administration et la passerelle IA partagée conformément au §3.6 et au §6, puis tests complets, CI verte et bilan prouvé.
+1. Lots 1, 2 et 3 livrés, testés (110 tests noyau verts) et poussés ; le pont USER remplace le pont unique dans `app.py`, avec IA globale ADMIN et usage complet USER via la passerelle CORE.
+2. **Lot 4 (proposé)** : créer les deux interfaces dédiées — `index.html` USER (démarrage direct sans connexion, assistant IA complet avec consentement/indisponibilité, sélecteur de profil optionnel, sections simplifiées) et `admin.html` ADMIN (enrôlement TOTP/codes, connexion, verrouillage auto, profils/plafonds/secrets, fournisseurs IA/modèles/clés/quotas/stats, base encadrée, logs/audit/modules/mises à jour) — puis typecheck/build, tests UI et recette manuelle.
 3. Avant chaque modification importante : objectif, fichiers, risques, retour arrière.

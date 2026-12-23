@@ -4,9 +4,13 @@ import threading
 from pathlib import Path
 from typing import Callable, Dict, List, Optional
 
+from nemesis.ai.gateway import AIGateway
+from nemesis.core.global_config import GlobalConfigStore
 from nemesis.core.paths import (
     DEFAULT_PROFILE_ID,
     app_data_dir,
+    core_ai_metrics_path,
+    core_config_path,
     core_db_path,
     core_dir,
     core_secrets_path,
@@ -31,12 +35,19 @@ class CoreRuntime:
         *,
         auto_migrate: bool = True,
         now: Optional[Callable[[], float]] = None,
+        secrets_store: Optional[object] = None,
+        network_checker: Optional[Callable[[], bool]] = None,
     ) -> None:
         self.root = Path(root) if root is not None else app_data_dir()
         self.root.mkdir(parents=True, exist_ok=True)
         self.now = now
         self._lock = threading.RLock()
         self._auth: Optional[AuthService] = None
+        # Coffre injectable (tests hors DPAPI) ; par défaut coffre DPAPI de `core/secrets.json`.
+        self._secrets: Optional[object] = secrets_store  # type: ignore[assignment]
+        self._network_checker = network_checker
+        self._global_config: Optional[GlobalConfigStore] = None
+        self._ai_gateway: Optional[AIGateway] = None
         self._ceilings: Dict[str, str] = {}
         self._ceilings_error: Optional[BaseException] = None
         self.migration: Dict[str, object] = (
@@ -59,6 +70,43 @@ class CoreRuntime:
     @property
     def core_secrets_path(self) -> Path:
         return core_secrets_path(self.root)
+
+    @property
+    def core_config_path(self) -> Path:
+        return core_config_path(self.root)
+
+    @property
+    def ai_metrics_path(self) -> Path:
+        return core_ai_metrics_path(self.root)
+
+    # ------------------------------------------------------------------ configuration globale / coffre / IA
+    def global_config(self) -> GlobalConfigStore:
+        """Configuration globale non secrète (`core/config.json`). Lecture sans création de fichier."""
+        with self._lock:
+            if self._global_config is None:
+                self._global_config = GlobalConfigStore(self.core_config_path)
+            return self._global_config
+
+    def secrets_store(self) -> SecretStore:
+        """Coffre DPAPI partagé de `core/` (créé sur disque uniquement à l'écriture d'un secret)."""
+        with self._lock:
+            if self._secrets is None:
+                self._secrets = SecretStore(self.core_secrets_path)
+            return self._secrets
+
+    def ai_gateway(self) -> AIGateway:
+        """Passerelle IA globale partagée par tous les profils USER et le backend ADMIN."""
+        with self._lock:
+            if self._ai_gateway is None:
+                extra = {"network_checker": self._network_checker} if self._network_checker is not None else {}
+                self._ai_gateway = AIGateway(
+                    self.global_config(),
+                    self.secrets_store(),
+                    self.ai_metrics_path,
+                    now=self.now,
+                    **extra,
+                )
+            return self._ai_gateway
 
     # ------------------------------------------------------------------ plafonds (lecture seule pour USER)
     def refresh_ceilings(self) -> Dict[str, str]:
@@ -107,8 +155,7 @@ class CoreRuntime:
         """Service d'authentification ADMIN (crée `core.db` et le coffre DPAPI à la demande)."""
         with self._lock:
             if self._auth is None:
-                secrets_store = SecretStore(self.core_secrets_path)
-                self._auth = AuthService(self.core_db_path, secrets_store, now=self.now)
+                self._auth = AuthService(self.core_db_path, self.secrets_store(), now=self.now)
             return self._auth
 
     # ------------------------------------------------------------------ profils locaux (sans connexion)

@@ -66,6 +66,16 @@ def core_secrets_path(root: Path | None = None) -> Path:
     return core_dir(root) / "secrets.json"
 
 
+def core_config_path(root: Path | None = None) -> Path:
+    """Configuration globale non secrète (fournisseurs IA sans clés, services, paramètres)."""
+    return core_dir(root) / "config.json"
+
+
+def core_ai_metrics_path(root: Path | None = None) -> Path:
+    """Statistiques et erreurs techniques IA expurgées (aucun contenu de message)."""
+    return core_dir(root) / "ai_metrics.json"
+
+
 def profiles_dir(root: Path | None = None) -> Path:
     """Racine des profils locaux (conteneurs de données, sans compte ni authentification)."""
     base = root or app_data_dir()

@@ -10,8 +10,10 @@ from pathlib import Path
 from typing import Any, Optional
 
 from nemesis import APP_NAME, __version__
-from nemesis.api.service import NemesisService
-from nemesis.core.paths import ensure_dirs
+from nemesis.api.admin_bridge import AdminBridge
+from nemesis.api.user_bridge import UserBridge
+from nemesis.core.paths import DEFAULT_PROFILE_ID, ensure_dirs
+from nemesis.runtime import CoreRuntime, UserRuntime
 
 logger = logging.getLogger("nemesis.app")
 
@@ -128,7 +130,7 @@ def resolve_ui_url() -> str:
     return index.as_uri()
 
 
-def run_desktop(debug: bool = False) -> int:
+def run_desktop(debug: bool = False, admin: bool = False, profile_id: str = DEFAULT_PROFILE_ID) -> int:
     import webview
 
     paths = ensure_dirs()
@@ -139,9 +141,23 @@ def run_desktop(debug: bool = False) -> int:
         logger.warning("NEMESIS est déjà en cours d'exécution.")
         return 0
 
-    service = NemesisService()
-    service.start()
-    logger.info("%s v%s démarré (données : %s)", APP_NAME, __version__, paths["root"])
+    # Deux ponts distincts et à liste blanche : USER (sans compte) ou ADMIN (portail privé).
+    # Aucun pont unique `js_api=service` n'est exposé à l'interface.
+    core = CoreRuntime()
+    runtime: Optional[UserRuntime] = None
+    if admin:
+        bridge: Any = AdminBridge(core)
+        logger.info("%s v%s — portail NEMESIS ADMIN démarré", APP_NAME, __version__)
+    else:
+        runtime = UserRuntime(core, profile_id, start=True)
+        bridge = UserBridge(runtime.service, core)
+        logger.info(
+            "%s v%s — NEMESIS USER démarré (profil: %s, données : %s)",
+            APP_NAME,
+            __version__,
+            runtime.profile_id,
+            paths["root"],
+        )
 
     state: dict[str, Any] = {"window": None, "tray": None, "quitting": False}
 
@@ -171,7 +187,7 @@ def run_desktop(debug: bool = False) -> int:
         window = webview.create_window(
             APP_NAME,
             url=ui_url,
-            js_api=service,
+            js_api=bridge,
             width=1380,
             height=880,
             min_size=(1024, 700),
@@ -179,7 +195,7 @@ def run_desktop(debug: bool = False) -> int:
             confirm_close=False,
         )
         state["window"] = window
-        service.set_window(window)
+        bridge._bind_window(window)
 
         tray = TrayIcon(resource_path("assets/nemesis.ico"), open_window, quit_app)
         state["tray"] = tray
@@ -211,7 +227,17 @@ def run_desktop(debug: bool = False) -> int:
         tray = state.get("tray")
         if tray is not None:
             tray.stop()
-        service.stop()
+        if admin:
+            try:
+                bridge.lock()
+            except Exception:
+                pass
+        if runtime is not None:
+            runtime.stop()
+        try:
+            core.close()
+        except Exception:
+            pass
         instance.release()
         logger.info("%s arrêté.", APP_NAME)
     return 0
@@ -235,6 +261,12 @@ def main(argv: Optional[list[str]] = None) -> int:
     parser = argparse.ArgumentParser(prog="nemesis", description=f"{APP_NAME} — assistant local Windows")
     parser.add_argument("--version", action="store_true", help="Affiche la version et quitte.")
     parser.add_argument("--debug", action="store_true", help="Active le mode debug de l'interface.")
+    parser.add_argument("--admin", action="store_true", help="Ouvre le portail privé NEMESIS ADMIN.")
+    parser.add_argument(
+        "--profile",
+        default=DEFAULT_PROFILE_ID,
+        help="Profil local NEMESIS USER à ouvrir (par défaut : local).",
+    )
     parser.add_argument("--autostart-start", action="store_true", help="Lancement automatique au démarrage de session.")
     parser.add_argument("--check", action="store_true", help="Vérifie le noyau local sans ouvrir de fenêtre.")
     args = parser.parse_args(argv)
@@ -246,10 +278,11 @@ def main(argv: Optional[list[str]] = None) -> int:
     if args.check:
         paths = ensure_dirs()
         setup_logging(paths["logs"])
-        service = NemesisService()
+        core = CoreRuntime()
+        runtime = UserRuntime(core, DEFAULT_PROFILE_ID, start=True)
         try:
-            info = service.get_about()
-            dash = service.get_dashboard()
+            info = runtime.service.get_about()
+            dash = runtime.service.get_dashboard()
             summary = f"{APP_NAME} {__version__} — noyau local OK (règles: {dash['rules']['total']}, mode: {dash['network']['mode']})"
             data_line = f"Données : {info['app']['data_dir']}"
             if getattr(sys, "frozen", False):
@@ -259,9 +292,10 @@ def main(argv: Optional[list[str]] = None) -> int:
             logger.info(summary)
             logger.info(data_line)
         finally:
-            service.stop()
+            runtime.stop()
+            core.close()
         return 0
-    return run_desktop(debug=args.debug)
+    return run_desktop(debug=args.debug, admin=args.admin, profile_id=args.profile)
 
 
 if __name__ == "__main__":

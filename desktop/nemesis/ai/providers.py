@@ -121,6 +121,9 @@ class AIManager:
         permissions: PermissionManager,
         network: NetworkMonitor,
         save_config_cb: Callable[[], None],
+        *,
+        gateway: Optional[Any] = None,
+        profile_id: str = "local",
     ) -> None:
         self.db = db
         self.config = config
@@ -128,6 +131,13 @@ class AIManager:
         self.permissions = permissions
         self.network = network
         self._save = save_config_cb
+        # Passerelle IA globale du CORE (NEMESIS 1.1). Sans passerelle, comportement autonome v1.0.
+        self.gateway = gateway
+        self.profile_id = str(profile_id or "local")
+
+    @property
+    def uses_gateway(self) -> bool:
+        return self.gateway is not None
 
     # ------------------------------------------------------------------ config
     @property
@@ -141,6 +151,9 @@ class AIManager:
         return cfg
 
     def _provider(self) -> str:
+        if self.gateway is not None:
+            active = self.gateway.active_provider()
+            return str(active["provider"]) if active.get("configured") else "none"
         p = str(self.ai_config.get("provider", "none"))
         return p if p in PROVIDERS else "none"
 
@@ -148,10 +161,106 @@ class AIManager:
         return f"ai.{provider}"
 
     def has_key(self, provider: Optional[str] = None) -> bool:
+        if self.gateway is not None:
+            # Ne jamais interroger le coffre global depuis le pont USER.
+            return False
         p = provider or self._provider()
         return bool(self.secrets.get(self._key_name(p)))
 
+    def _gateway_unavailable_message(self, reason: str) -> str:
+        if reason == "no_provider":
+            return (
+                "Aucun fournisseur d'intelligence artificielle n'est configuré. "
+                "Contactez l'administrateur de cette installation."
+            )
+        return (
+            "Le service d'intelligence artificielle n'est pas disponible pour le moment. "
+            "Contactez l'administrateur de cette installation."
+        )
+
+    def _gateway_status(self) -> Dict[str, Any]:
+        active = self.gateway.active_provider()
+        cfg = self.ai_config
+        consent = bool(cfg.get("consent_acknowledged", False))
+        memory_enabled = bool(cfg.get("memory_enabled", False))
+        configured = bool(active.get("configured"))
+        provider = str(active["provider"]) if configured else "none"
+        info = PROVIDER_INFO.get(provider, PROVIDER_INFO["none"])
+        external = bool(active.get("external", False)) if configured else False
+        available = bool(active.get("ready"))
+        reason: Optional[str] = None
+        message = ""
+        if not configured:
+            available = False
+            reason = "no_provider"
+            message = self._gateway_unavailable_message(reason)
+        elif not available:
+            available = False
+            reason = "unavailable"
+            message = self._gateway_unavailable_message(reason)
+
+        ext_mode = self.permissions.check("ai.external") if external else "allowed"
+        if available and external:
+            net_mode = self.permissions.check("network.access")
+            if ext_mode == "denied" or net_mode == "denied":
+                available = False
+                reason = "permission_denied"
+                message = (
+                    "Autorisez « Services IA externes » et « Accès réseau » dans la page Permissions "
+                    "pour utiliser l'IA distante."
+                )
+        if available and external and not self.network.status().get("online"):
+            available = False
+            reason = "offline"
+            message = "Hors ligne : l'IA distante est indisponible. Le mode local reste entièrement fonctionnel."
+        if available:
+            quota = self.gateway.quota_status(self.profile_id)
+            if not quota.get("allowed"):
+                available = False
+                reason = "quota_exceeded"
+                message = str(quota.get("message") or "Limite d'utilisation de l'IA atteinte.")
+
+        if external:
+            disclosure = (
+                f"En utilisant l'intelligence artificielle, le texte de vos messages est transmis à "
+                f"{info['label']}. NEMESIS n'envoie jamais vos fichiers automatiquement."
+            )
+        else:
+            disclosure = (
+                "Le modèle d'intelligence artificielle fonctionne localement sur ce PC : "
+                "aucune donnée ne quitte la machine."
+            )
+        public: Dict[str, Any] = {
+            "provider": provider,
+            "provider_label": info["label"] if configured else "Aucun fournisseur IA",
+            "available": available,
+            "reason": reason,
+            "message": message,
+            "external": external,
+            "consent_acknowledged": consent,
+            "needs_consent": bool(configured and external and not consent),
+            "memory_enabled": memory_enabled,
+            "disclosure": disclosure,
+            "permission_mode": ext_mode,
+            "network": {
+                "online": bool(self.network.status().get("online")),
+                "mode": "connected" if self.network.status().get("online") else "local",
+            },
+            "history": [
+                {
+                    "role": item.get("role"),
+                    "content": item.get("content"),
+                    "created_at": item.get("created_at"),
+                }
+                for item in (self.db.list_ai_messages(50) if memory_enabled else [])
+                if item.get("role") in ("user", "assistant")
+            ],
+        }
+        return public
+
     def status(self) -> Dict[str, Any]:
+        if self.gateway is not None:
+            return self._gateway_status()
         provider = self._provider()
         cfg = self.ai_config
         info = PROVIDER_INFO[provider]
@@ -185,6 +294,28 @@ class AIManager:
             "history": self.db.list_ai_messages(50) if cfg.get("memory_enabled") else [],
         }
 
+    def set_preferences(
+        self,
+        *,
+        consent: Optional[bool] = None,
+        memory_enabled: Optional[bool] = None,
+    ) -> Dict[str, Any]:
+        """Préférences IA personnelles du profil : consentement et mémoire uniquement.
+
+        En mode passerelle (NEMESIS USER), aucune clé, URL, modèle ni fournisseur ne peut être modifié ici.
+        """
+        cfg = self.ai_config
+        changed: List[str] = []
+        if consent is not None:
+            cfg["consent_acknowledged"] = bool(consent)
+            changed.append("consent_acknowledged")
+        if memory_enabled is not None:
+            cfg["memory_enabled"] = bool(memory_enabled)
+            changed.append("memory_enabled")
+        self._save()
+        self.db.add_log("INFO", "ai_preferences_updated", "Préférences IA personnelles mises à jour", {"keys": changed})
+        return self.status()
+
     def configure(
         self,
         *,
@@ -195,6 +326,8 @@ class AIManager:
         memory_enabled: Optional[bool] = None,
         ollama_url: Optional[str] = None,
     ) -> Dict[str, Any]:
+        if self.gateway is not None:
+            raise AIError("La configuration des fournisseurs IA est réservée à NEMESIS ADMIN.")
         if provider not in PROVIDERS:
             raise AIError("Fournisseur IA inconnu.")
         cfg = self.ai_config
@@ -244,7 +377,7 @@ class AIManager:
         return self.status()
 
     # ------------------------------------------------------------------ guards
-    def _ensure_external_allowed(self) -> None:
+    def _ensure_external_allowed(self, provider: Optional[str] = None) -> None:
         for cap in ("ai.external", "network.access"):
             mode = self.permissions.check(cap)
             if mode == "denied":
@@ -255,7 +388,9 @@ class AIManager:
             self.network.check_now()
         if not self.network.status().get("online"):
             raise AIError("Aucune connexion Internet disponible. Le mode local reste entièrement fonctionnel.")
-        self.permissions.record("ai.external", "explicit_request", "allowed", {"provider": self._provider()})
+        self.permissions.record(
+            "ai.external", "explicit_request", "allowed", {"provider": provider or self._provider()}
+        )
 
     # ------------------------------------------------------------------ calls
     def _ollama_chat(self, messages: List[Dict[str, str]]) -> str:
@@ -334,6 +469,21 @@ class AIManager:
             raise AIError("Réponse invalide du fournisseur IA.") from exc
 
     def _complete(self, messages: List[Dict[str, str]]) -> tuple[str, str]:
+        if self.gateway is not None:
+            active = self.gateway.active_provider()
+            if not active.get("configured") or not active.get("ready"):
+                reason = str(active.get("reason") or ("no_provider" if not active.get("configured") else "unavailable"))
+                raise AIError(self._gateway_unavailable_message(reason))
+            provider = str(active["provider"])
+            cfg = self.ai_config
+            if active.get("external"):
+                if not cfg.get("consent_acknowledged"):
+                    raise AIError(
+                        "Consentement requis : acceptez la notice de transmission avant d'envoyer un message à l'IA."
+                    )
+                self._ensure_external_allowed(provider)
+            content = self.gateway.invoke(provider, messages, profile_id=self.profile_id)
+            return provider, content
         provider = self._provider()
         if provider == "none":
             raise AIError("L'intelligence artificielle est désactivée (mode local sans IA).")
@@ -351,6 +501,46 @@ class AIManager:
             raise AIError("Message vide.")
         if len(text) > 8000:
             raise AIError("Message trop long (8000 caractères maximum).")
+        if self.gateway is not None:
+            status = self._gateway_status()
+            if not status["available"]:
+                raise AIError(str(status.get("message") or self._gateway_unavailable_message("unavailable")))
+            if not explicit_consent:
+                raise AIError("Confirmation explicite requise pour envoyer ce message.")
+            cfg = self.ai_config
+            if status.get("external") and not cfg.get("consent_acknowledged"):
+                raise AIError(
+                    "Consentement requis : acceptez la notice de transmission avant d'envoyer un message à l'IA."
+                )
+            messages: List[Dict[str, str]] = [
+                {"role": "system", "content": "Tu es NEMESIS, assistant local Windows. Réponds de façon concise et utile."}
+            ]
+            if cfg.get("memory_enabled"):
+                for item in self.db.list_ai_messages(20):
+                    if item["role"] in ("user", "assistant"):
+                        messages.append({"role": item["role"], "content": item["content"]})
+            elif history:
+                for item in history[-12:]:
+                    if item.get("role") in ("user", "assistant") and item.get("content"):
+                        messages.append({"role": item["role"], "content": str(item["content"])[:4000]})
+            messages.append({"role": "user", "content": text})
+            used, content = self._complete(messages)
+            external = bool(PROVIDER_INFO[used]["external"])
+            if cfg.get("memory_enabled"):
+                self.db.add_ai_message("user", text, used)
+                self.db.add_ai_message("assistant", content, used)
+            self.db.add_log("INFO", "ai_message", "Message IA traité", {"provider": used, "external": external})
+            return {
+                "provider": used,
+                "enabled": True,
+                "content": content,
+                "external": external,
+                "external_notice": (
+                    "Le texte de ce message a été transmis au fournisseur externe configuré par l'administrateur."
+                    if external
+                    else ""
+                ),
+            }
         provider = self._provider()
         if provider == "none":
             return {
@@ -362,7 +552,7 @@ class AIManager:
         cfg = self.ai_config
         if not explicit_consent:
             raise AIError("Confirmation explicite requise pour envoyer ce message.")
-        messages: List[Dict[str, str]] = [
+        messages = [
             {"role": "system", "content": "Tu es NEMESIS, assistant local Windows. Réponds de façon concise et utile."}
         ]
         if cfg.get("memory_enabled"):
@@ -388,6 +578,10 @@ class AIManager:
             raise AIError("Décrivez la règle souhaitée.")
         if not explicit_consent:
             raise AIError("Confirmation explicite requise pour générer une règle avec l'IA.")
+        if self.gateway is not None:
+            status = self._gateway_status()
+            if not status["available"]:
+                raise AIError(str(status.get("message") or self._gateway_unavailable_message("unavailable")))
         messages = [
             {"role": "system", "content": RULE_SYSTEM_PROMPT},
             {"role": "user", "content": f"Crée une règle JSON pour : {text}"},
@@ -395,9 +589,15 @@ class AIManager:
         provider, content = self._complete(messages)
         draft = extract_json_object(content)
         self.db.add_log("INFO", "ai_rule_generated", "Proposition de règle générée par IA", {"provider": provider})
-        return {"provider": provider, "draft": draft}
+        return {
+            "provider": provider,
+            "draft": draft,
+            "external": bool(PROVIDER_INFO[provider]["external"]),
+        }
 
     def probe(self, provider: Optional[str] = None) -> Dict[str, Any]:
+        if self.gateway is not None:
+            raise AIError("Le test des fournisseurs IA est réservé à NEMESIS ADMIN.")
         p = provider or self._provider()
         if p == "none":
             return {"ok": True, "message": "Mode local sans IA : aucun service à contacter."}

@@ -35,6 +35,8 @@ class UserRuntime:
             self.profile.path,
             auto_legacy=False,
             ceilings_provider=core.ceilings_provider,
+            ai_gateway=core.ai_gateway(),
+            profile_id=self.profile.id,
         )
         if start:
             self.start()

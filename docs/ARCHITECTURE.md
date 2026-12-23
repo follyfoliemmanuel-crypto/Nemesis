@@ -83,7 +83,8 @@ NEMESIS Desktop est une application Windows **locale d'abord** composée de troi
 
 ### `nemesis.ai`
 
-- **`providers.py`** — `PROVIDERS = ("none", "ollama", "gemini", "groq", "openai")`, `PROVIDER_INFO`, `EXTERNAL_AI_DISCLOSURE`, `AIError`, `extract_json_object()`, `AIManager` : `status()`, `configure()`, `probe()`, `chat()`, `generate_rule()`, mémoire locale facultative (`ai_messages`). Ollama : `http://127.0.0.1:11434` uniquement. Fournisseurs externes : consentement obligatoire, clé lue depuis DPAPI, permissions `ai.external` + `network.access` requises, jamais d'envoi automatique de fichiers.
+- **`providers.py`** — `PROVIDERS = ("none", "ollama", "gemini", "groq", "openai")`, `PROVIDER_INFO`, `EXTERNAL_AI_DISCLOSURE`, `AIError`, `extract_json_object()`, `AIManager` : `status()`, `configure()` (mode autonome uniquement), `probe()`, `chat()`, `generate_rule()`, `set_preferences()` (consentement/mémoire), mémoire locale facultative (`ai_messages`). Ollama : `http://127.0.0.1:11434` uniquement. Fournisseurs externes : consentement obligatoire, clé lue depuis DPAPI, permissions `ai.external` + `network.access` requises, jamais d'envoi automatique de fichiers. **Mode passerelle (NEMESIS USER)** : `AIManager(..., gateway=AIGateway, profile_id=...)` ne lit plus aucune clé/URL/fournisseur du profil ; `has_key()` renvoie toujours `False`, le consentement de transmission externe n'est exigé que pour un fournisseur externe (Ollama local utilisable hors ligne), chaque envoi exige `explicit_consent=True`, et le statut/historique renvoyés sont expurgés.
+- **`gateway.py`** — `AIGateway` (Lot 3) : configuration globale (`core/config.json`), clés API dans le coffre DPAPI (`ai.key.<provider>`), quotas quotidiens global/par profil contrôlés avant appel, métriques/erreurs expurgées écrites atomiquement dans `core/ai_metrics.json`, `admin_status()`, `active_provider()`, mutations fournisseurs/clés/quotas, `invoke()`, `probe()`. Aucune lecture ne crée de fichier (lecture paresseuse).
 
 ### `nemesis.cloud`
 
@@ -91,7 +92,7 @@ NEMESIS Desktop est une application Windows **locale d'abord** composée de troi
 
 ### `nemesis.api.service`
 
-`NemesisService` est l'unique façade exposée à l'interface. Elle orchestre les modules, expose ~50 méthodes publiques (voir [API.md](API.md)), convertit les erreurs en réponses `{ok: false, error: ...}` sans faire planter l'interface, et fait tourner la **boucle locale** (thread daemon `nemesis-core`) :
+`NemesisService` orchestre les modules, expose ~50 méthodes publiques (voir [API.md](API.md)), convertit les erreurs en réponses `{ok: false, error: ...}` sans faire planter l'interface, et fait tourner la **boucle locale** (thread daemon `nemesis-core`). Depuis le Lot 3, elle n'est plus exposée directement à pywebview : l'interface passe par un pont à liste blanche (`UserBridge` ou `AdminBridge`, paquet `nemesis.api`), qui filtre les méthodes et les réponses.
 
 | Période | Travail |
 |---|---|
@@ -123,11 +124,11 @@ Un verrou d'écriture protège config/DB contre les accès concurrents entre la 
 
 ### Démarrage de l'application
 
-1. `app.py` : `ensure_dirs()`, logging rotatif, `SingleInstance` (mutex `Local\NEMESIS_Desktop_SingleInstance`), `NemesisService()`, `service.start()`.
+1. `app.py` : `ensure_dirs()`, logging rotatif, `SingleInstance` (mutex `Local\NEMESIS_Desktop_SingleInstance`), `CoreRuntime()`. En mode USER (défaut, `--profile <id>`) : `UserRuntime(core, profile_id, start=True)` + `UserBridge(runtime.service, core)`. En mode ADMIN (`--admin`) : `AdminBridge(core)` (aucun runtime USER démarré).
 2. `resolve_ui_url()` : `NEMESIS_UI_DEV_URL` ou `ui-dist/index.html` (ressource PyInstaller via `sys._MEIPASS`).
-3. `webview.create_window(..., js_api=service)` puis `webview.start(storage_path=...)`.
-4. L'interface attend `pywebviewready` puis appelle `get_bootstrap()` ; si `!boot.onboarding_completed`, elle affiche l'onboarding ; sinon l'application.
-5. Icône de zone de notification (pystray, facultative) ; fermer la fenêtre la masque si la zone de notification est disponible, « Quitter » arrête le service.
+3. `webview.create_window(..., js_api=bridge)` puis `bridge._bind_window(window)` (ferme la session ADMIN à la fermeture) et `webview.start(storage_path=...)`.
+4. L'interface attend `pywebviewready` puis appelle `get_bootstrap()` (USER) ou le cycle ADMIN (`session_status()`, `begin_enrollment()`/`login()`, etc.) ; si `!boot.onboarding_completed`, elle affiche l'onboarding ; sinon l'application. (Les interfaces dédiées sont livrées au Lot 4 ; l'UI embarquée reste celle de la v1.0.0.)
+5. Icône de zone de notification (pystray, facultative) ; fermer la fenêtre la masque si la zone de notification est disponible, « Quitter » arrête le service. En sortie : `bridge.lock()` (ADMIN), `runtime.stop()`, `core.close()`.
 
 ## 4. Base de données locale (SQLite WAL)
 
@@ -170,9 +171,9 @@ La base est accessible uniquement par le processus NEMESIS. Les sauvegardes se f
 - Aucune installation silencieuse de mise à jour (téléchargement vérifié SHA-256 + lancement manuel de l'installateur).
 - Aucune synchronisation multi-utilisateurs du Hub Cloud (le Hub reste un module facultatif mono-agent ; le Desktop est le produit principal).
 
-## 8. Identité administrateur, runtime et profils locaux (NEMESIS 1.1.0 — Lots 1-2)
+## 8. Identité administrateur, runtime, ponts et IA globale (NEMESIS 1.1.0 — Lots 1-3)
 
-> **Architecture corrigée** : NEMESIS USER n'a ni compte ni mot de passe (démarrage direct dans un profil local) ; NEMESIS ADMIN est le seul portail authentifié (propriétaire unique). Les paquets `desktop/nemesis/identity/` et `desktop/nemesis/runtime/` sont livrés et testés (84 tests noyau verts) mais **pas encore branchés** aux ponts pywebview ni aux deux interfaces (Lots 3-4) : le comportement visible de la v1.0.0 reste inchangé.
+> **Architecture corrigée** : NEMESIS USER n'a ni compte ni mot de passe (démarrage direct dans un profil local) ; NEMESIS ADMIN est le seul portail authentifié (propriétaire unique). Les paquets `desktop/nemesis/identity/`, `desktop/nemesis/runtime/`, `desktop/nemesis/admin/`, la passerelle IA et les ponts `UserBridge`/`AdminBridge` sont livrés et testés (**110 tests noyau verts**). `app.py` expose désormais un pont à liste blanche par mode ; les deux interfaces dédiées restent à réaliser au Lot 4 (l'UI embarquée reste celle de la v1.0.0).
 
 ### Paquet `nemesis.identity` (propriétaire uniquement)
 
@@ -193,15 +194,26 @@ La base est accessible uniquement par le processus NEMESIS. Les sauvegardes se f
 |---|---|
 | `profiles.py` | `LocalProfile`, validation stricte de l'identifiant (`[a-z0-9][a-z0-9_-]{0,31}`), `ensure_profile`, `list_profiles`, `create_profile`, `rename_profile`, `delete_profile` (profil `local` protégé) ; `profile.json` sans aucune donnée d'authentification |
 | `migration.py` | Détection v1.0, sauvegarde zip préalable dans `backups/`, copie vers `profiles/local/` (racine intacte), refus d'écraser un profil non vide, marqueur idempotent `core/migration.json`, `restore_backup()` protégé contre les traversées de chemin |
-| `core_runtime.py` | `CoreRuntime` : possède `core/`, migration automatique optionnelle, plafonds lus/cachés sans créer `core.db`, `ceilings_provider()` fail-closed, `owner_configured()`, `auth_service()` paresseux, `open_profile()` |
-| `user_runtime.py` | `UserRuntime` : un par profil local, enveloppe `NemesisService(data_dir=profil, auto_legacy=False, ceilings_provider=core.ceilings_provider)`, `start()`/`stop()`, aucune session ni jeton ; ne reçoit jamais `core/core.db` |
+| `core_runtime.py` | `CoreRuntime` : possède `core/`, migration automatique optionnelle, plafonds lus/cachés sans créer `core.db`, `ceilings_provider()` fail-closed, `owner_configured()`, `auth_service()` paresseux, `global_config()`, `secrets_store()`, `ai_gateway()`, `open_profile()` ; coffre et vérificateur réseau injectables pour les tests |
+| `user_runtime.py` | `UserRuntime` : un par profil local, enveloppe `NemesisService(data_dir=profil, auto_legacy=False, ceilings_provider=core.ceilings_provider, ai_gateway=core.ai_gateway(), profile_id=profil.id)`, `start()`/`stop()`, aucune session ni jeton ; ne reçoit jamais `core/core.db` |
+
+### Paquet `nemesis.core.global_config`, `nemesis.ai.gateway` et `nemesis.admin` (Lot 3)
+
+| Module | Rôle |
+|---|---|
+| `core/global_config.py` | `GlobalConfigStore` : lecture/écriture atomique de `core/config.json` (fournisseurs, modèle par défaut, quotas, services, `cloud_consent`, paramètres globaux, modules, drapeaux, extensions) ; aucune clé API ; valeurs par défaut sans écriture disque |
+| `ai/gateway.py` | `AIGateway` : passerelle IA globale (statut admin, fournisseur actif, clés dans le coffre `ai.key.<provider>`, quotas quotidiens global/par profil, métriques expurgées, `probe`, `invoke`) |
+| `admin/service.py` | `AdminService` : enrôlement/connexion/session/ré-auth via `AuthService`, plafonds, profils locaux CRUD, permissions par profil, `admin.ai*`, services globaux, secrets en écriture seule, base encadrée (listes blanches tables/secrets, export expurgé), modules/drapeaux/extensions, logs techniques expurgés, paramètres globaux, mises à jour (SHA-256 vérifié), audit, métriques, import legacy agent |
+| `api/user_bridge.py` | `UserBridge` : liste blanche USER (39 méthodes), assainissement état/services/IA, wrappers IA structurés, onboarding restreint aux clés personnelles |
+| `api/admin_bridge.py` | `AdminBridge` : pont ADMIN à méthodes explicites, jeton privé jamais retourné ni accepté en paramètre, session liée au pont et à la fenêtre, `lock()`, wrappers de toutes les opérations `AdminService` |
 
 ### Intégrations
 
-- **`core/paths.py`** : ajout de `core_dir()`, `core_db_path()`, `core_secrets_path()`, `profiles_dir()`, `profile_dir(profile_id)` (validation stricte), `default_profile_dir()` ; `ensure_dirs()` et l'arborescence v1.0 sont inchangés.
+- **`core/paths.py`** : `core_dir()`, `core_db_path()`, `core_secrets_path()`, `core_config_path()`, `core_ai_metrics_path()`, `profiles_dir()`, `profile_dir(profile_id)` (validation stricte), `default_profile_dir()` ; `ensure_dirs()` et l'arborescence v1.0 sont inchangés.
 - **`security/permissions.py`** : `PermissionManager(..., ceilings_provider=None)` optionnel. Sans fournisseur, comportement v1.0 identique. Avec fournisseur, `check()` applique le plafond global (le plus restrictif gagne, y compris sur `override="auto"`) et `set()` refuse de dépasser le plafond ; erreur ou valeur invalide du fournisseur → `denied`. `files.delete` et `programs.execute` restent verrouillés.
-- **`api/service.py`** : paramètre optionnel `ceilings_provider` transmis à `PermissionManager` (défaut `None`).
-- **Stockage** : `core/core.db` (propriétaire, plafonds, audit), `core/secrets.json` (secret TOTP chiffré DPAPI, clé `identity.totp.owner`), `profiles/<id>/` (données du profil local).
+- **`api/service.py`** : paramètres optionnels `ceilings_provider` et `ai_gateway`/`profile_id` ; `ai_set_preferences()` ; onboarding via la passerelle si présente ; comportement autonome v1.0 conservé sans passerelle.
+- **`app.py`** : plus de `js_api=service` ; `run_desktop(debug, admin, profile_id)` choisit le pont (`AdminBridge` ou `UserRuntime`+`UserBridge`), `--admin`/`--profile`, `_bind_window`, verrouillage/arrêt propre en `finally`.
+- **Stockage** : `core/core.db` (propriétaire, plafonds, audit), `core/secrets.json` (DPAPI : `identity.totp.owner`, `ai.key.<provider>`, secrets services), `core/config.json` (configuration globale non secrète), `core/ai_metrics.json` (métriques expurgées), `profiles/<id>/` (données du profil local).
 - **Schéma `core.db` v1** : `admin_owner`, `permission_ceilings`, `recovery_codes`, `admin_audit` (+ index et déclencheurs). Une base plus récente que l'application est refusée ; l'initialisation est idempotente.
 
 ### Tests
@@ -210,10 +222,12 @@ La base est accessible uniquement par le processus NEMESIS. Les sauvegardes se f
 - `desktop/tests/test_permission_ceilings.py` (8 tests) : plafonds `denied`/`confirm`/`allowed`, verrouillage `files.delete`/`programs.execute`, fail-closed, scopes, non-régression sans fournisseur.
 - `desktop/tests/test_runtime.py` (8 tests) : démarrage USER sans compte ni `core.db`, absence de données d'auth dans les profils, isolation A/B, plafonds appliqués côté USER, fail-closed sur base corrompue, aucune surface admin exposée, propriétaire indépendant et optionnel.
 - `desktop/tests/test_migration.py` (6 tests) : détection v1.0, sauvegarde zip, copie sans déplacement, racine intacte, idempotence, refus d'écrasement, retour arrière, rejet des chemins malveillants, ouverture du profil migré.
+- `desktop/tests/test_ai_gateway.py` (6 tests) : lecture seule sans création de fichier, validation fournisseurs/URL/délais, clés uniquement dans le coffre, quotas bloquant avant appel, métriques expurgées/persistantes/atomiques, `probe` hors ligne.
+- `desktop/tests/test_bridges.py` (20 tests) : liste blanche exacte du pont USER et absence de surface admin/identité, arguments forgés rejetés, session requise/expirée/verrouillée/liée au pont et à la fenêtre, ré-authentification sensible, secrets jamais retournés, audit expurgé, profils/plafonds, `admin.ai*`/services/modules/drapeaux/extensions, base encadrée/export expurgé, logs expurgés et mise à jour sans SHA-256 refusée, mot de passe/récupération, IA USER indisponible structurée, permissions + consentement + notice, mémoire, Ollama local hors ligne, quotas global/par profil, pannes expurgées, isolation IA/admin, profil migré ignoré, absence de fichiers `core/` au démarrage USER.
 
-### Accès à l'intelligence artificielle (correction du 23/12/2026 — implémentation au Lot 3)
+### Accès à l'intelligence artificielle (correction du 23/12/2026 — Lot 3 livré)
 
 - **Configuration globale ADMIN** : fournisseurs (Gemini, Groq, OpenAI-compatible, Ollama local), activation/désactivation, modèles et modèle par défaut, paramètres globaux (URL locale/OpenAI-compatible, délais), quotas de requêtes, clés API en écriture seule. Non secret dans `core/config.json`, clés chiffrées DPAPI dans `core/secrets.json` (`ai.key.<provider>`), métriques/erreurs expurgées dans `core/ai_metrics.json`. Capacité `admin.ai` sensible : session propriétaire + ré-authentification, audit.
-- **Passerelle IA partagée dans le CORE** : `CoreRuntime` fournit une passerelle (configuration globale + clés) injectée dans `UserRuntime` → `NemesisService`/`AIManager`. Pour chaque requête USER, la passerelle vérifie côté Python : fournisseur activé et configuré, clé présente, permissions effectives `ai.external`/`network.access` (plafonds globaux), consentement explicite, quota, réseau. Elle retourne un statut public expurgé et des erreurs structurées si l'IA est indisponible (aucun plantage).
+- **Passerelle IA partagée dans le CORE** : `CoreRuntime` fournit une passerelle (configuration globale + clés) injectée dans `UserRuntime` → `NemesisService`/`AIManager`. Pour chaque requête USER, la passerelle vérifie côté Python : fournisseur activé et configuré, clé présente, permissions effectives `ai.external`/`network.access` (plafonds globaux), consentement explicite (et consentement de transmission pour un fournisseur externe), quota, réseau. Elle retourne un statut public expurgé et des erreurs structurées si l'IA est indisponible (aucun plantage).
 - **USER sans surface technique** : accès complet à l'assistant IA et aux fonctions IA des modules avec les modèles configurés par ADMIN ; aucune clé, aucun paramètre fournisseur, aucune méthode de configuration/`probe` dans le pont USER. Le profil ne conserve que mémoire IA, préférences, consentement et permissions personnelles.
 - **Compatibilité** : `NemesisService` autonome (sans passerelle) garde le comportement IA v1.0.0 par profil (29 tests noyau inchangés) ; `UserRuntime` utilise exclusivement la configuration globale ADMIN et ignore les éventuelles clés/`provider` héritées d'un profil migré.

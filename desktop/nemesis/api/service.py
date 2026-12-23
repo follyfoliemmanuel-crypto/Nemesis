@@ -60,7 +60,10 @@ class NemesisService:
         auto_legacy: bool = True,
         legacy_dir: Optional[Path] = None,
         ceilings_provider: Optional[Callable[[], Dict[str, str]]] = None,
+        ai_gateway: Optional[Any] = None,
+        profile_id: str = "local",
     ) -> None:
+        self._profile_id = str(profile_id or "local")
         self.paths = ensure_dirs(data_dir or app_data_dir())
         self.config_path = self.paths["config"]
         self.config: Dict[str, Any] = load_config(self.config_path)
@@ -84,6 +87,8 @@ class NemesisService:
             self.permissions,
             self.network,
             self._save_config,
+            gateway=ai_gateway,
+            profile_id=self._profile_id,
         )
         self.cloud = CloudConnector(
             self.db,
@@ -451,16 +456,27 @@ class NemesisService:
         if theme not in ("dark", "light"):
             theme = "dark"
         ai_provider = str(payload.get("ai_provider") or "none")
-        if ai_provider not in ("none", "ollama", "gemini", "groq", "openai"):
-            raise ValueError("Fournisseur IA invalide.")
-        if ai_provider != "none":
-            self.ai.configure(
-                provider=ai_provider,
-                model=str(payload.get("ai_model") or "").strip() or None,
-                api_key=str(payload.get("ai_api_key") or "") or None,
-                consent=bool(payload.get("ai_consent", False)),
-                memory_enabled=bool(payload.get("ai_memory", False)),
-            )
+        if self.ai.uses_gateway:
+            # NEMESIS USER : aucun fournisseur, modèle ou clé API n'est stocké dans le profil.
+            # Seules les préférences personnelles (consentement, mémoire) sont enregistrées.
+            prefs: Dict[str, Any] = {}
+            if "ai_consent" in payload:
+                prefs["consent"] = bool(payload.get("ai_consent", False))
+            if "ai_memory" in payload:
+                prefs["memory_enabled"] = bool(payload.get("ai_memory", False))
+            if prefs:
+                self.ai.set_preferences(**prefs)
+        else:
+            if ai_provider not in ("none", "ollama", "gemini", "groq", "openai"):
+                raise ValueError("Fournisseur IA invalide.")
+            if ai_provider != "none":
+                self.ai.configure(
+                    provider=ai_provider,
+                    model=str(payload.get("ai_model") or "").strip() or None,
+                    api_key=str(payload.get("ai_api_key") or "") or None,
+                    consent=bool(payload.get("ai_consent", False)),
+                    memory_enabled=bool(payload.get("ai_memory", False)),
+                )
         autostart_ok = False
         if payload.get("autostart"):
             autostart_ok = autostart_module.set_enabled(True)
@@ -683,6 +699,16 @@ class NemesisService:
     # ------------------------------------------------------------------ AI
     def ai_status(self) -> Dict[str, Any]:
         return self._safe(self.ai.status())
+
+    def ai_set_preferences(self, data: Dict[str, Any]) -> Dict[str, Any]:
+        """Préférences IA personnelles (consentement, mémoire) — jamais de clé ni de fournisseur."""
+        if not isinstance(data, dict):
+            raise ValueError("Préférences IA invalides.")
+        status = self.ai.set_preferences(
+            consent=data.get("consent") if "consent" in data else None,
+            memory_enabled=data.get("memory_enabled") if "memory_enabled" in data else None,
+        )
+        return self._safe({"ok": True, "ai": status})
 
     def ai_configure(self, data: Dict[str, Any]) -> Dict[str, Any]:
         if not isinstance(data, dict):

@@ -4,6 +4,8 @@ NEMESIS est un logiciel de bureau Windows **open source (AGPL-3.0-or-later)** qu
 
 > **Principe directeur :** rien ne quitte votre ordinateur sans que vous l'ayez décidé. En cas de coupure réseau, toutes les fonctions locales continuent de fonctionner.
 
+**Dépôt officiel :** [github.com/follyfoliemmanuel-crypto/Nemesis](https://github.com/follyfoliemmanuel-crypto/Nemesis)
+
 ---
 
 ## Fonctionnalités principales

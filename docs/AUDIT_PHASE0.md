@@ -126,7 +126,7 @@ Légende : **Vérifié** = présent et testé ; **Partiel** = une partie seuleme
 | 16 | Mise à jour et distribution | **Partiel** | Vérification GitHub Releases, comparaison de versions, téléchargement uniquement sur action, vérification SHA-256, refus sans empreinte publiée. Manquent : **manifeste signé et vérification de signature numérique** (un checksum seul ne suffit pas), canaux stable/préversion, sauvegarde intégrée avant mise à jour, rollback, anti-downgrade, vérification automatique au démarrage en arrière-plan, notes/taille/provenance dans l'UI, binaires signés. |
 | 17 | UX, accessibilité, onboarding | **Partiel avancé** | Onboarding 5 étapes, thèmes clair/sombre, responsive, erreurs compréhensibles, confirmations. Manquent : audit d'accessibilité (clavier, ARIA, contrastes), aide intégrée, page Modules, notifications système. |
 | 18 | Tests complets et durcissement | **Partiel** | 29 tests noyau + 9 tests agent + typechecks + smoke UI sur pont simulé + tests réels d'installation. Manquent : tests d'intégration de bout en bout, tests de performance/consommation, matrice de compatibilité Windows, tests de panne et de migration. |
-| 19 | Bêta publique | **Non commencé** | Pas de dépôt distant, pas de release publiée, pas de guide utilisateur final ni de procédure de support. |
+| 19 | Bêta publique | **Non commencé** | Dépôt public créé (`github.com/follyfoliemmanuel-crypto/Nemesis`) et `main` poussé le 23/12/2026 (CI lancée). Manquent : release/bêta publiée, guide utilisateur final et procédure de support. |
 | 20 | Version 1.0 stable | **Non commencé au sens du cahier** | La version actuelle est numérotée `1.0.0` alors que la cible v1.0 du cahier inclut le **CORE initial** et **Windows Control** stabilisé. Le build actuel correspond plutôt au **socle local-first** (Phase 2 à 4 + briques 6/7/8/10/16/17 partielles). |
 | 21 | Maintenance et évolutions | **Non commencé** | Normal à ce stade (politique de maintenance, gouvernance, versions régulières). |
 
@@ -160,7 +160,7 @@ Légende : **Vérifié** = présent et testé ; **Partiel** = une partie seuleme
 | CORE non fiable si branché sur l'IA | Aucun CORE n'existe encore ; l'IA ne doit jamais accorder de permission | Concevoir le CORE avec plan structuré, validation locale par `PermissionManager` et sorties d'IA traitées comme données |
 | Isolation des extensions | Non commencé | Choisir un niveau réaliste (processus séparé + manifeste de permissions + signature) et le documenter sans promesse d'isolation parfaite |
 | Base locale non chiffrée au repos | SQLite et journaux en clair (secrets chiffrés DPAPI) | Documenté ; recommander BitLocker, chiffrement optionnel ultérieur |
-| Absence de dépôt distant / CI non exécutée | Workflows écrits mais jamais lancés | Créer le dépôt, pousser, valider la CI sur `windows-latest` |
+| Absence de dépôt distant / CI non exécutée | Dépôt public créé et `main` poussé le 23/12/2026 ; CI lancée | Suivre le premier passage CI sur `windows-latest` et corriger les éventuels échecs |
 | Accessibilité non auditée | Interface responsive et thèmes testés, pas d'audit clavier/ARIA | Audit dédié en Phase 17 |
 
 ---

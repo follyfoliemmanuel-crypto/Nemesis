@@ -2,6 +2,8 @@
 
 Merci de votre intérêt ! NEMESIS est un projet **open source local-first** sous licence AGPL-3.0-or-later. Les contributions (code, documentation, traductions, tests, rapports de bogues) sont bienvenues.
 
+Dépôt public : [github.com/follyfoliemmanuel-crypto/Nemesis](https://github.com/follyfoliemmanuel-crypto/Nemesis). Issues et pull requests bienvenues ; pour une faille de sécurité, utilisez [SECURITY.md](SECURITY.md).
+
 ## Règles essentielles
 
 1. **Respect du local-first** : aucune fonctionnalité ne doit contacter un service externe par défaut, ni envoyer de données sans consentement explicite et permission `network.access`.

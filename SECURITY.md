@@ -4,7 +4,7 @@
 
 Merci de **ne pas ouvrir d'issue publique** pour une faille de sécurité.
 
-Contactez les mainteneurs du dépôt en privé (via la messagerie de sécurité de la plateforme d'hébergement ou l'adresse de contact indiquée sur la page du projet) avec :
+Signalez la vulnérabilité en privé via les [GitHub Security Advisories du dépôt](https://github.com/follyfoliemmanuel-crypto/Nemesis/security/advisories/new) (*Security* → *Report a vulnerability*), avec :
 
 - la version de NEMESIS concernée (`Paramètres` → À propos, ou `python -m nemesis --version`) ;
 - les étapes de reproduction et l'impact estimé ;

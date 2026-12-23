@@ -338,7 +338,8 @@ class TestBackupSettingsAndMigration(ServiceTestCase):
         res = self.service.wipe_local_data("EFFACER", keep_config=True)
         self.assertTrue(res["ok"])
         self.assertNotIn("temp_event", [l["event_type"] for l in self.service.db.list_logs()])
-        self.assertEqual(self.service.config["watched_folders"], [str(self.watch)])
+        kept = [Path(p).resolve() for p in self.service.config["watched_folders"]]
+        self.assertEqual(kept, [self.watch.resolve()])
 
     def test_legacy_import(self) -> None:
         legacy = self.root / "legacy-agent"

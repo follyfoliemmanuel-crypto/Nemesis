@@ -66,7 +66,7 @@ Les règles par défaut créées au premier lancement sont **désactivées**.
 
 ## 5. Gestion des secrets
 
-- **Clés API IA, jeton agent, secret HMAC Cloud** : stockés dans `secrets.json`, chiffrés par **Windows DPAPI** (portée utilisateur), via `security/dpapi.py`.
+- **Clés API IA, jeton agent, secret HMAC Cloud** : stockés dans `secrets.json`, chiffrés par **Windows DPAPI** (portée utilisateur), via `security/dpapi.py`. En v1.1 (Lot 3), les clés des fournisseurs IA configurées par ADMIN sont dans le coffre global `core/secrets.json` (jamais dans un profil) ; le coffre de profil ne sert plus aux fournisseurs IA.
 - Aucune clé n'est présente dans le code source, `config.json`, les journaux, les exports, les sauvegardes de configuration ou les réponses de l'API (`has_key` booléen uniquement).
 - `export_data()` exclut les secrets ; `restore_config()` assainit les données importées et sauvegarde la configuration actuelle avant remplacement.
 - Les secrets réels ne doivent jamais être committés (`.gitignore` couvre `.dev.vars`, `config.json`, `secrets.json`, bases, journaux). En cas de fuite : **rotation immédiate** du secret concerné (clé API, `AGENT_TOKEN`, `HMAC_SECRET`, `JWT_SECRET`).
@@ -147,3 +147,15 @@ N'ouvrez pas d'issue publique pour une faille de sécurité. Contactez les maint
 - L'isolation des profils locaux (`profiles/<id>/`) est **applicative** : sur un même compte Windows, un autre processus lancé par le même utilisateur pourrait lire les fichiers de tous les profils ; DPAPI protège les secrets contre un autre compte Windows, pas contre un processus malveillant de la même session. Les profils locaux n'offrent volontairement aucun contrôle d'accès.
 - Recommandation : utiliser des **comptes Windows distincts** (et BitLocker) pour une isolation de niveau système. L'isolation OS complète n'est pas revendiquée.
 - `core/core.db` n'est pas chiffrée au repos ; elle contient des hachages (scrypt) et non des mots de passe en clair, et aucun secret TOTP (chiffré DPAPI dans `core/secrets.json`).
+
+### 10.8 Intelligence artificielle : configuration ADMIN, usage USER (correction du 23/12/2026)
+> Architecture intégrée au plan ; implémentation effective dans `UserRuntime`/ponts au **Lot 3**. En attendant, le comportement v1.0.0 de `NemesisService` autonome reste inchangé.
+
+- **Configuration globale réservée au propriétaire** (capacité `admin.ai`, ré-authentification obligatoire) : fournisseurs (Gemini, Groq, OpenAI-compatible, Ollama local), clés API en **écriture seule** (ajout/remplacement/suppression), modèles et modèle par défaut, paramètres globaux, activation/désactivation, quotas/limites, test de connexion, erreurs et statistiques techniques.
+- **Clés API** : chiffrées par **DPAPI** dans `core/secrets.json` (`ai.key.<provider>`), jamais dans `core/config.json`, `profiles/<id>/`, l'audit, les journaux ou les réponses des ponts ; l'interface ADMIN n'affiche que la présence d'une clé. Les événements d'audit sont expurgés.
+- **Accès USER complet mais sans privilège admin** : NEMESIS USER utilise l'assistant IA et les fonctions IA des modules via une **passerelle IA partagée côté CORE** ; il ne saisit ni ne voit aucune clé, URL, présence de clé ou paramètre technique. Le pont USER n'expose ni `ai_configure`, ni `ai_probe`, ni gestion de fournisseurs ; l'accès à l'IA n'ouvre aucune capacité `admin.*`.
+- **Consentement et confidentialité** : tout fournisseur externe exige un consentement explicite (`explicit_consent`) et affiche une notice ; les permissions effectives `ai.external` et `network.access` (plafonds globaux compris) sont vérifiées côté Python ; statut et réponse indiquent `external=true`. Ollama reste strictement local (`127.0.0.1`/`localhost`). NEMESIS n'envoie jamais les fichiers automatiquement.
+- **Quotas** : plafonds de requêtes quotidiens (global et/ou par profil) contrôlés côté Python avant tout appel ; dépassement refusé sans appel réseau.
+- **Indisponibilité** : aucun fournisseur configuré/activé, clé absente, hors ligne ou quota atteint ⇒ `available=false` avec message clair et erreur structurée `{ok:false, error}` sans exception non gérée ni plantage.
+- **Statistiques/erreurs** : `core/ai_metrics.json` non secret, écriture atomique, consultable côté ADMIN uniquement, sans contenu des messages ni secret ; aucune création de `core.db` requise côté USER.
+- **Profils** : seuls mémoire de conversation, préférences, consentement et permissions personnelles restent dans le profil ; les éventuelles clés/`provider` héritées d'un profil migré v1.0 sont ignorées côté USER.

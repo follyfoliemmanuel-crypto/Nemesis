@@ -64,7 +64,8 @@ Légende : `⬜ non commencé` · `🟡 partiel` · `✅ réalisé / validé` ·
 7. **Automatisations hors session** autorisées pour les profils locaux, contrôlables/désactivables par l'administrateur.
 8. **Base admin** : opérations encadrées uniquement, sans SQL libre.
 9. **Protection au repos** : DPAPI pour les secrets + isolation applicative, limites documentées.
-10. **Version cible 1.1.0** ; plan en 7 lots détaillé dans `docs/AUDIT_ET_PLAN_ADMIN_USER.md`.
+10. **Accès à l'IA (correction du 23/12/2026)** : les fournisseurs IA (fournisseurs, modèles, clés API, paramètres globaux, quotas, activation) sont configurés **une seule fois par le propriétaire dans NEMESIS ADMIN** ; **NEMESIS USER a pleinement accès à l'IA** (assistant, analyses, explications, résumés, fonctions IA des modules) via une passerelle IA partagée du CORE, sans jamais saisir ni voir de clé API ou de paramètre technique. Consentement explicite et notice pour toute requête externe ; indisponibilité claire sans plantage ; l'accès à l'IA ne confère aucun droit `admin.*`.
+11. **Version cible 1.1.0** ; plan en 7 lots détaillé dans `docs/AUDIT_ET_PLAN_ADMIN_USER.md`.
 
 ## Journal des validations
 
@@ -76,3 +77,4 @@ Légende : `⬜ non commencé` · `🟡 partiel` · `✅ réalisé / validé` ·
 | 23/12/2026 | 1.1 / Lot 1 | Socle CORE identité/rôles/sessions/TOTP/récupération/plafonds/audit livré | 71 tests noyau verts (29 existants + 42 nouveaux) ; bibliothèque non encore branchée à l'application (Lots 2-3) ; `__version__` 1.1.0 |
 | 23/12/2026 | 1.1 / correction | Architecture corrigée validée : USER sans compte ni connexion ; ADMIN seul portail authentifié (propriétaire) ; `profiles/` sans auth à la place de `users/<uuid>` | Lot 1 recentré propriétaire uniquement ; engagement : aucun système de connexion pour les utilisateurs standards |
 | 23/12/2026 | 1.1 / Lot 2 | Données séparées, profils locaux sans connexion, runtime USER/ADMIN, migration v1.0 sauvegardée et réversible | 84 tests noyau verts (29 + 33 identité + 8 plafonds + 8 runtime + 6 migration) ; USER démarre sans `core.db` ni propriétaire configuré |
+| 23/12/2026 | 1.1 / correction IA | Fournisseurs IA configurés globalement par ADMIN (`core/config.json` sans clés + `core/secrets.json` DPAPI + `core/ai_metrics.json`) ; USER utilise pleinement l'IA via passerelle CORE sans clé ni paramètre technique ; consentement externe, quotas, indisponibilité claire | Plan du Lot 2 précisé (profils sans config fournisseur ni clé IA) ; passerelle et ponts ajoutés au périmètre du Lot 3 (confirmé) |

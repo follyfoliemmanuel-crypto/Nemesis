@@ -91,26 +91,33 @@
    démarrage direct,    │         └─ UserRuntime (NemesisService)      │
    sans compte)         │              ├─ config.json / data/nemesis.db│
                         │              ├─ règles, fichiers, activité   │
-                        │              └─ plafonds globaux (lecture)   │
-                        │                                              │
-  NEMESIS ADMIN ──────► │  AdminBridge (liste blanche admin)           │
-  (bundle admin,        │    └─ Session propriétaire côté Python       │
-   portail privé,       │         + ré-authentification (mot de passe  │
-   propriétaire seul)   │           + TOTP)                            │
-                        │         └─ AdminService / CoreRuntime        │
-                        │              ├─ Propriétaire (scrypt + TOTP) │
-                        │              ├─ Plafonds globaux             │
-                        │              ├─ Base centrale (encadrée)     │
-                        │              ├─ IA / API / secrets (DPAPI)   │
+                        │              ├─ plafonds globaux (lecture)   │
+                        │              └─ Passerelle IA partagée ──────┐│
+                        │                 (fournisseurs configurés     ││
+                        │                  par ADMIN, sans clé côté    ││
+                        │                  USER : consentement+quotas) ││
+                        │                                              ││
+  NEMESIS ADMIN ──────► │  AdminBridge (liste blanche admin)           ││
+  (bundle admin,        │    └─ Session propriétaire côté Python       ││
+   portail privé,       │         + ré-authentification (mot de passe  ││
+   propriétaire seul)   │           + TOTP)                            ││
+                        │         └─ AdminService / CoreRuntime        ││
+                        │              ├─ Propriétaire (scrypt + TOTP) ││
+                        │              ├─ Plafonds globaux             ││
+                        │              ├─ Base centrale (encadrée)     ││
+                        │              ├─ Fournisseurs IA, modèles,    │◄┘
+                        │              │  quotas, clés API (DPAPI)     │
+                        │              ├─ API / secrets (DPAPI)        │
                         │              ├─ Modules, drapeaux, extensions│
                         │              ├─ Journaux, audit, métriques   │
                         │              └─ Paramètres globaux, mises à jour
                         └───────────────┬──────────────────────────────┘
                                         │
         core/      : données système + administrateur (core.db, config.json,
-                     secrets.json DPAPI, logs, migration.json, audit)
+                     secrets.json DPAPI, ai_metrics.json, logs, migration.json, audit)
         profiles/  : profils locaux SANS connexion (local par défaut, autres optionnels) :
-                     config.json, data/nemesis.db, secrets.json, logs, reports, backups, exports
+                     config.json (préférences + mémoire IA), data/nemesis.db, logs, reports,
+                     backups, exports — AUCUNE clé API, AUCUN paramètre fournisseur
 ```
 
 **Principes**
@@ -119,7 +126,8 @@
 - **Une seule source de vérité pour la sécurité : le CORE Python.** Aucune identité, aucun rôle, aucun `is_admin` n'est accepté depuis l'interface ; la session ADMIN est tenue côté Python, liée au pont et à la fenêtre.
 - **Séparation stricte des opérations** : le pont USER ne possède aucune méthode d'administration ; il ne reçoit jamais l'accès à `core/core.db`, `core/secrets.json` ni aux fonctions `admin.*`.
 - **Multi-utilisateurs = plusieurs installations indépendantes** : chaque installation possède son propre environnement local ; aucun serveur partagé, aucun compte à créer. Les profils locaux optionnels sont de simples conteneurs de données sans authentification.
-- **Local-first inchangé** : IA distante, Hub Cloud et mises à jour restent opt-in.
+- **Intelligence artificielle (correction du 23/12/2026)** : les fournisseurs IA sont configurés **une seule fois par le propriétaire dans NEMESIS ADMIN** (fournisseurs, modèles, clés API, paramètres globaux, quotas, activation/désactivation). **NEMESIS USER utilise pleinement l'IA** (assistant, analyses, explications, résumés, fonctions IA des modules) via le CORE, sans jamais saisir ni voir de clé API ni de paramètre technique de fournisseur. La différence ADMIN/USER ne porte que sur la configuration et la gestion technique des fournisseurs.
+- **Local-first inchangé** : IA distante, Hub Cloud et mises à jour restent opt-in ; toute requête externe exige un consentement explicite et l'utilisateur est informé lorsque ses données partent vers un fournisseur externe. Sans fournisseur disponible, NEMESIS affiche clairement l'indisponibilité sans planter.
 
 ---
 
@@ -142,7 +150,7 @@
 
 ### 3.3 Profils locaux (NEMESIS USER, sans connexion)
 - Profil `local` créé automatiquement au premier démarrage USER ou lors de la migration v1.0 ; profils supplémentaires optionnels (identifiant `[a-z0-9][a-z0-9_-]{0,31}`), sélectionnables sans mot de passe.
-- Chaque profil possède ses propres `config.json`, `data/nemesis.db`, `secrets.json` (DPAPI), logs, rapports, sauvegardes, exports.
+- Chaque profil possède ses propres `config.json`, `data/nemesis.db`, logs, rapports, sauvegardes, exports. **Aucune clé API ni configuration technique de fournisseur IA n'est stockée dans un profil** (correction IA du 23/12/2026, voir §3.6) ; le profil ne garde que les préférences personnelles, le consentement et la mémoire IA.
 - `profile.json` ne contient que `version`, `id`, `kind = "local"`, `display_name` : aucune donnée d'authentification.
 - Le profil `local` par défaut ne peut pas être supprimé ; la suppression d'un profil secondaire est tracée (Lot 3).
 
@@ -156,8 +164,34 @@
 - Le propriétaire fixe un **plafond global** par capacité dans `core/core.db` (`permission_ceilings`) : la permission effective est la plus restrictive entre la permission locale et le plafond global, y compris après confirmation (`override="auto"`).
 - Une règle ou un profil ne peut jamais élargir un plafond : `PermissionManager.set()` refuse au-delà, le fournisseur en erreur ou une valeur invalide donne `denied` (fail-closed).
 - `files.delete` et `programs.execute` restent verrouillés en `denied`, même avec un plafond forgé ou une base altérée.
-- IA : fournisseur, modèle, clé et activation sont globaux (ADMIN) ; chaque profil garde son consentement `ai.external`/Ollama et sa mémoire de conversation. Sans consentement, rien ne part vers un fournisseur externe.
 - Services cloud/mises à jour : configuration globale (ADMIN) ; USER ne voit que l'état (disponible/indisponible), sans URL technique, jeton ni secret.
+
+### 3.6 Intelligence artificielle : configuration globale (ADMIN), usage complet (USER)
+
+**Principe (correction du 23/12/2026)** : la configuration technique des fournisseurs IA est **globale** et appartient au propriétaire (NEMESIS ADMIN). L'usage de l'IA est une **fonctionnalité standard** de NEMESIS USER, sans clé API, sans paramètre technique et sans compte.
+
+**NEMESIS ADMIN (capacité `admin.ai`, ré-authentification obligatoire)**
+- Registre des fournisseurs : Gemini, Groq, OpenAI-compatible (URL de base configurable), Ollama local (`127.0.0.1`/`localhost` uniquement).
+- **Clés API en écriture seule** : ajout, remplacement, suppression ; stockées chiffrées par **DPAPI** dans `core/secrets.json` (clé `ai.key.<provider>`), jamais dans `core/config.json`, les profils, l'audit, les journaux ou les réponses du pont. L'interface n'affiche que « clé enregistrée » / « aucune clé ».
+- Modèle par défaut et liste de modèles disponibles ; paramètres globaux par fournisseur (URL de base OpenAI-compatible, URL Ollama locale, délais) ; activation/désactivation par fournisseur ; fournisseur par défaut.
+- **Limites et quotas** : plafond optionnel de requêtes (global et/ou par profil et par jour), appliqué **côté Python** avant tout appel ; dépassement → refus clair sans appel réseau.
+- Test de connexion (`probe`), consultation des **erreurs techniques expurgées** et des **statistiques d'usage** (nombre de requêtes par fournisseur/profil/période, erreurs, latence) sans contenu des messages ni secret.
+- Toute modification est journalisée dans `admin_audit` (expurgée) et révoque/rafraîchit le cache de configuration IA.
+
+**NEMESIS USER (aucune authentification, aucune surface admin)**
+- Utilise directement l'assistant IA (chat, analyses, explications, résumés) et les fonctions IA des modules via une **passerelle IA partagée** fournie par le CORE (`CoreRuntime` → `UserRuntime`), avec les fournisseurs/modèles activés par le propriétaire.
+- **Ne saisit et ne voit jamais** de clé API, d'URL de fournisseur, de présence de clé, de quota global détaillé, ni de paramètre technique ; le pont USER n'expose aucune méthode `ai_configure`/`ai_probe`/gestion de fournisseurs.
+- Chaque profil conserve uniquement ses données personnelles d'usage : mémoire de conversation, préférences, permissions personnelles (`ai.external`, `network.access`) et consentement ; aucun secret fournisseur n'est écrit dans `profiles/<id>/`.
+- **Confidentialité et consentement** : fournisseur externe ⇒ notice affichée et `explicit_consent` requis pour chaque envoi ; permissions `ai.external` et `network.access` effectives (plafonds globaux appliqués) ; réponse et statut indiquent clairement `external=true` lorsque les données quittent la machine. Ollama local ⇒ aucune donnée ne quitte le PC.
+- **Indisponibilité maîtrisée** : si aucun fournisseur n'est configuré/activé/clé/hors ligne/quota atteint, `ai_status` renvoie `available=false` avec un message clair et `ai_chat` renvoie une erreur structurée `{ok:false, error}` sans exception non gérée ni plantage.
+- **Défense en profondeur côté Python** : l'utilisation de l'IA vérifie configuration globale, activation, clé présente, permissions effectives, consentement, quota et réseau dans le CORE ; un appel direct du pont USER ne peut ni configurer un fournisseur, ni lire un secret, ni ouvrir une capacité `admin.*`.
+
+**Stockage global IA**
+- `core/config.json` : configuration non secrète des fournisseurs (activation, modèle(s), URL locale/OpenAI-compatible, quotas, fournisseur par défaut) — **aucune clé**.
+- `core/secrets.json` : clés API chiffrées DPAPI (`ai.key.<provider>`), coffre déjà utilisé pour le secret TOTP propriétaire.
+- `core/ai_metrics.json` (non secret, écriture atomique) : compteurs d'usage et dernières erreurs techniques expurgées, consultables uniquement côté ADMIN ; ne contient jamais le contenu des messages ni de secret. Ne nécessite pas la création de `core/core.db` côté USER.
+
+**Compatibilité** : en mode autonome (`NemesisService(data_dir=...)` sans passerelle, cas des 29 tests noyau et de la v1.0.0), le comportement IA existant par profil reste inchangé. Dans `UserRuntime`, la passerelle globale est injectée et remplace la configuration IA du profil ; les éventuelles clés/`provider` héritées d'un profil migré sont ignorées côté USER (les fournisseurs viennent exclusivement d'ADMIN).
 
 ---
 
@@ -167,16 +201,18 @@
 %LOCALAPPDATA%\NEMESIS\
   core\
     core.db            (admin_owner, permission_ceilings, recovery_codes, admin_audit)
-    config.json        (paramètres globaux non secrets : IA sans clés, services, mises à jour)
-    secrets.json       (DPAPI : clés IA, jeton/HMAC cloud, secret TOTP propriétaire)
+    config.json        (paramètres globaux non secrets : fournisseurs IA activés/modèles/quotas SANS clés,
+                        services, mises à jour)
+    secrets.json       (DPAPI : clés API IA ai.key.<provider>, jeton/HMAC cloud, secret TOTP propriétaire)
+    ai_metrics.json    (statistiques d'usage et erreurs techniques IA expurgées, sans contenu de message)
     logs\              (journaux techniques globaux)
     migration.json     (marqueur de migration v1.0 → v1.1, idempotent)
   profiles\
     local\             (profil par défaut, sans compte)
       profile.json     (id, kind=local, display_name — aucune donnée d'auth)
-      config.json      (préférences personnelles : thème, dossiers, catégories, IA perso)
+      config.json      (préférences personnelles : thème, dossiers, catégories, mémoire IA,
+                        consentement — AUCUNE clé API ni paramètre fournisseur)
       data\nemesis.db  (règles, automatisations, activité, permissions perso, mémoire IA)
-      secrets.json     (DPAPI : secrets personnels éventuels)
       logs\ reports\ backups\ exports\
     <autre-profil>\    (optionnel, sans connexion)
   backups\             (sauvegardes de migration, sauvegardes globales)
@@ -215,7 +251,7 @@
 - **Profils locaux** : liste, création, renommage, suppression (profil `local` protégé) — **sans compte ni mot de passe**.
 - **Permissions & plafonds** : plafonds globaux par capacité ; permissions de chaque profil (lecture/modification encadrée).
 - **Base de données** : état, taille, intégrité (`PRAGMA integrity_check`), sauvegarde, export, compactage (`VACUUM`), consultation paginée expurgée, sans SQL libre.
-- **IA & fournisseurs** : configuration globale, clés en écriture seule, test de connexion, activation.
+- **IA & fournisseurs** (§3.6) : fournisseurs Gemini/Groq/OpenAI-compatible/Ollama, clés API en écriture seule (ajout/remplacement/suppression), modèles et modèle par défaut, paramètres globaux, activation/désactivation, quotas/limites d'utilisation, test de connexion, erreurs et statistiques techniques.
 - **API & services** : Hub Cloud, dépôt de mises à jour, consentements globaux, journalisation.
 - **Secrets** : inventaire par présence/empreinte masquée, remplacement/suppression, jamais de valeur affichée.
 - **Modules & services** : registre des 11 modules avec état honnête, activation/désactivation, drapeaux.
@@ -225,7 +261,8 @@
 - **Mises à jour & versions** : vérification, téléchargement vérifié SHA-256, canaux, rollback.
 
 ### 5.2 NEMESIS USER (interface simplifiée — nouveau bundle, démarrage direct)
-- **Assistant NEMESIS** (IA si activée par l'admin et consentie par l'utilisateur ; sinon mode sans IA).
+- **Assistant NEMESIS** : accès complet à l'IA (analyses, explications, résumés, génération de règles, fonctions IA des modules) avec les fournisseurs/modèles configurés par le propriétaire ; jamais de clé API ni de paramètre fournisseur ; notice et consentement explicite pour tout fournisseur externe ; état d'indisponibilité clair si aucun fournisseur n'est disponible.
+- **Sélecteur de profil local** (optionnel) : sans mot de passe ni compte ; chaque profil a sa propre mémoire IA, ses permissions et son consentement.
 - **Fichiers** : scan, tri, déplacement, renommage, doublons, annulation (dossiers autorisés du profil).
 - **Automatisations & règles** : règles, planifications, historique d'exécution du profil.
 - **Activité** : historique du profil uniquement.
@@ -253,7 +290,7 @@
 | 0 — Audit et validation | ✅ Terminé | Audit + plan validés, architecture corrigée le 23/12/2026 |
 | 1 — Socle CORE identité administrateur, sessions, audit | ✅ Terminé (recentré) | `nemesis.identity` réservé au propriétaire ; 33 tests identité + 8 tests plafonds |
 | 2 — Données séparées, profils sans connexion, runtime, migration | ✅ Terminé | `nemesis.runtime` ; 8 tests runtime + 6 tests migration ; **84 tests noyau verts** |
-| 3 — Ponts séparés et backend d'administration | ⚪ Non commencé | — |
+| 3 — Ponts séparés, backend d'administration et passerelle IA partagée | 🟡 Confirmé, architecture IA mise à jour à valider | Périmètre §3.6 + ci-dessous |
 | 4 — Interface USER, interface ADMIN et authentification propriétaire | ⚪ Non commencé | — |
 | 5 — Modules, drapeaux et extensions | ⚪ Non commencé | — |
 | 6 — Performances et stabilité | ⚪ Non commencé | — |
@@ -269,10 +306,15 @@
 - Paquet `desktop/nemesis/runtime/` : `profiles.py` (profils locaux sans aucune donnée d'auth, création/renommage/suppression, profil `local` protégé), `migration.py` (détection, sauvegarde zip, copie vers `profiles/local`, marqueur idempotent, refus d'écrasement, `restore_backup` sécurisé), `core_runtime.py` (`CoreRuntime` : `core/`, plafonds en lecture seule, `owner_configured`, `auth_service` paresseux, `open_profile`), `user_runtime.py` (`UserRuntime` : `NemesisService(data_dir=profil, auto_legacy=False, ceilings_provider=...)`, start/stop, aucune session).
 - `api/service.py` : paramètre optionnel `ceilings_provider` transmis à `PermissionManager` (défaut `None` → comportement v1.0 identique).
 - Tests : `test_runtime.py` (8) et `test_migration.py` (6) ; `test_identity.py` réécrit propriétaire (33).
+- **Correction IA du 23/12/2026 intégrée au plan du Lot 2** : la configuration fournisseurs/clés n'est plus une donnée de profil ; `profiles/<id>/` ne conserve que mémoire/préférences/consentement IA. Le câblage effectif de la passerelle IA partagée dans `UserRuntime` et le retrait des méthodes de configuration IA du pont USER sont réalisés au Lot 3 ; d'ici là, le comportement autonome de `NemesisService` reste inchangé pour la compatibilité v1.0.0.
 
 ### Lots 3 à 7 (corrigés, non commencés)
-- **Lot 3 — Ponts séparés et backend admin** : `api/user_bridge.py` (liste blanche USER, aucune méthode admin, aucune identité), `api/admin_bridge.py` (connexion propriétaire, session liée au pont/fenêtre, ré-auth, plafonds, profils locaux sans compte, base encadrée, IA/secrets, modules/drapeaux, extensions, logs/métriques, paramètres globaux, mises à jour), `admin/` ; `app.py` instanciation des ponts. Tests : méthodes admin absentes du pont USER, appel forgé refusé, session requise/expirée, ré-auth, secrets jamais retournés, audit.
-- **Lot 4 — Interfaces** : `index.html` USER (démarrage direct, aucun écran de connexion, onboarding conservé, 9 sections simplifiées, sélecteur de profil optionnel) et `admin.html` ADMIN (connexion propriétaire / premier enrôlement TOTP + codes, sections d'administration complètes, verrouillage auto) ; deux fenêtres ; typecheck/build + recette manuelle.
+- **Lot 3 — Ponts séparés, backend admin et passerelle IA partagée** :
+  - `api/user_bridge.py` : liste blanche USER, aucune méthode admin, aucune identité ; expose l'usage IA (`ai_status`, `ai_chat`, `ai_generate_rule`, `ai_clear_memory`) sans `ai_configure`/`ai_probe`/gestion de clés.
+  - `api/admin_bridge.py` + `admin/` : connexion propriétaire, session liée au pont/fenêtre, ré-auth, plafonds, profils locaux sans compte, **fournisseurs IA (CRUD, clés en écriture seule, modèles, paramètres globaux, quotas, activation, probe, erreurs/stats)**, secrets en écriture seule, base encadrée, modules/drapeaux/extensions (socle), logs/audit/métriques, paramètres globaux, mises à jour.
+  - `ai/` + `runtime/` : configuration IA globale dans `core/` (`config.json` non secret, clés DPAPI dans `core/secrets.json`, `ai_metrics.json`), passerelle partagée injectée dans `UserRuntime` (sélection du fournisseur activé, vérification permissions `ai.external`/`network.access` effectives, consentement explicite + notice, quotas côté Python, erreurs structurées si indisponible, statistiques expurgées), `AIManager` compatible mode autonome.
+  - `app.py` : instanciation des ponts. Tests : méthodes admin absentes du pont USER, appel forgé refusé, session requise/expirée, ré-auth, secrets jamais retournés, audit, IA USER sans clé ni paramètre technique, refus/indisponibilité sans fournisseur, consentement externe, quotas, plafonds, étanchéité IA ↔ admin.
+- **Lot 4 — Interfaces** : `index.html` USER (démarrage direct, aucun écran de connexion, onboarding conservé, sections simplifiées dont assistant IA complet avec notice de consentement et état d'indisponibilité, sélecteur de profil optionnel) et `admin.html` ADMIN (connexion propriétaire / premier enrôlement TOTP + codes, sections d'administration complètes dont gestion des fournisseurs IA/modèles/clés/quotas/stats, verrouillage auto) ; deux fenêtres ; typecheck/build + recette manuelle.
 - **Lot 5 — Modules, drapeaux, extensions** : registre honnête des 11 modules, drapeaux appliqués dans le CORE, registre d'extensions et autorisations par profil ; runtime isolé laissé à la Phase 15.
 - **Lot 6 — Performances et stabilité** : benchmark préalable, découpage `get_bootstrap`, polling allégé, lazy loading, réglages SQLite, tâches longues hors fil UI, mesures avant/après.
 - **Lot 7 — Packaging, docs, CI, recette** : un exécutable deux bundles, raccourcis « NEMESIS » (USER) et « NEMESIS ADMIN », mise à niveau sans perte de profils, choix conserver/supprimer à la désinstallation, docs et recette finale.
@@ -286,6 +328,8 @@
 | Perte de données lors de la migration v1 → profils | Élevé | Sauvegarde zip préalable, copie (pas déplacement), refus d'écraser un profil non vide, marqueur idempotent, tests de migration et de retour arrière |
 | Escalade de privilèges (USER → ADMIN) | Critique | Deux ponts à liste blanche, session ADMIN côté Python liée au pont/fenêtre, aucun rôle/user_id accepté de l'UI, contrôles CORE, ré-auth, tests d'attaque |
 | Fuite de secrets vers USER | Critique | `core/` inaccessible au pont USER ; écriture seule côté ADMIN ; DPAPI ; audit/expurgation ; tests des réponses USER |
+| Accès IA : clé exposée, quota contourné ou fournisseur indisponible | Élevé | Passerelle IA côté CORE : clés uniquement dans `core/secrets.json`, statut USER expurgé, contrôles permissions/consentement/quotas en Python, erreurs structurées sans plantage, tests dédiés |
+| Confusion « accès IA = accès admin » | Élevé | Capacités `admin.*` distinctes et vérifiées par session propriétaire ; le pont USER ne contient aucune méthode admin ; tests d'étanchéité |
 | Régression fonctionnelle (29 tests, 11 sections) | Élevé | `NemesisService` conservé compatible ; 11 sections conservées dans ADMIN ; CI à chaque lot |
 | Limite d'isolation applicative (compte Windows partagé) | Moyen | Documentation claire ; profils locaux sans contrôle d'accès assumés ; recommander comptes Windows distincts + BitLocker |
 | Mot de passe propriétaire perdu | Moyen | 10 codes de récupération à usage unique ; sinon procédure de secours disque + audit |
@@ -337,6 +381,7 @@
 7. **Stockage** : migration non destructive avec sauvegarde automatique, marqueur idempotent et retour arrière documenté.
 8. **Base admin** : opérations encadrées uniquement, sans SQL libre.
 9. **Version cible** : NEMESIS **1.1.0**.
+10. **Correction IA (23/12/2026)** : NEMESIS USER a pleinement accès à l'IA (assistant, analyses, explications, résumés, fonctions IA des modules). Seule la configuration/gestion technique des fournisseurs est réservée à ADMIN (fournisseurs, clés API en écriture seule, modèles, paramètres globaux, quotas, activation/désactivation, erreurs/stats). Fournisseurs configurés une seule fois dans `core/`, utilisés par le CORE via une passerelle partagée ; aucun secret ni paramètre technique dans le pont ou les profils USER ; consentement explicite et notice pour toute requête externe ; indisponibilité claire sans plantage ; l'accès à l'IA ne donne aucun droit `admin.*`.
 
 ---
 
@@ -351,6 +396,6 @@
 
 ## 12. Prochaine étape
 
-1. Lots 1 et 2 livrés et vérifiés.
-2. Présenter le périmètre exact du **Lot 3** (ponts USER/ADMIN et backend d'administration) et attendre confirmation avant modification.
-3. Annoncer avant chaque modification importante : objectif, fichiers, risques, retour arrière.
+1. Lots 1 et 2 livrés et vérifiés ; architecture IA mise à jour présentée (configuration globale ADMIN, usage complet USER via passerelle CORE).
+2. Lot 3 confirmé : implémenter les ponts USER/ADMIN, le backend d'administration et la passerelle IA partagée conformément au §3.6 et au §6, puis tests complets, CI verte et bilan prouvé.
+3. Avant chaque modification importante : objectif, fichiers, risques, retour arrière.

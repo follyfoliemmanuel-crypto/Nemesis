@@ -97,7 +97,8 @@ jobs:
           $env:NEMESIS_DATA_DIR = Join-Path $env:RUNNER_TEMP 'nemesis-check'
           $p = Start-Process -FilePath 'desktop\dist\NEMESIS\NEMESIS.exe' -ArgumentList '--check' -Wait -PassThru
           if ($p.ExitCode -ne 0) { throw "NEMESIS --check a échoué (code $($p.ExitCode))" }
-          if (-not (Test-Path (Join-Path $env:NEMESIS_DATA_DIR 'data\nemesis.db'))) { throw 'Base locale non créée par --check' }
+          if (-not (Test-Path (Join-Path $env:NEMESIS_DATA_DIR 'profiles\local\data\nemesis.db'))) { throw 'Base locale du profil non créée par --check' }
+          if (Test-Path (Join-Path $env:NEMESIS_DATA_DIR 'core\core.db')) { throw 'La base admin ne doit pas être créée par --check (mode USER)' }
 
       - uses: actions/upload-artifact@v4
         with:

@@ -235,7 +235,7 @@ export function Onboarding() {
         <div className="card p-5 md:p-7">
           <div className="flex items-start gap-3 mb-5">
             <span
-              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl"
+              className="flex h-11 w-11 items-center justify-center rounded-2xl overflow-hidden"
               style={{ background: 'var(--accent-soft)', color: 'var(--accent)' }}
             >
               <StepIcon size={21} />
@@ -262,25 +262,24 @@ export function Onboarding() {
           {step === 0 && (
             <div className="space-y-4">
               <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-                {[
-                  {
-                    icon: ShieldCheck,
-                    title: '100 % local par défaut',
-                    text: 'Aucun compte, aucun serveur central. La base de données, les journaux et les règles restent dans votre dossier local NEMESIS.',
-                    tone: 'var(--success)',
-                  },
-                  {
-                    icon: FolderOpen,
-                    title: 'Tri réversible',
-                    text: 'Classement par catégorie, nettoyage des noms, doublons SHA-256, rapports PDF/Excel. Chaque opération est annulable.',
-                    tone: 'var(--accent)',
-                  },
-                  {
-                    icon: Sparkles,
-                    title: 'Services facultatifs',
-                    text: "IA, Hub Cloud et mises à jour ne s'activent que sur autorisation explicite. Rien n'est envoyé en silence.",
-                    tone: 'var(--info)',
-                  },
+                {[{
+                  icon: ShieldCheck,
+                  title: '100 % local par défaut',
+                  text: 'Aucun compte, aucun serveur central. La base de données, les journaux et les règles restent dans votre dossier local NEMESIS.',
+                  tone: 'var(--success)',
+                },
+                {
+                  icon: FolderOpen,
+                  title: 'Tri réversible',
+                  text: 'Classement par catégorie, nettoyage des noms, annulation par lot.',
+                  tone: 'var(--accent)',
+                },
+                {
+                  icon: Sparkles,
+                  title: 'Services facultatifs',
+                  text: "IA, Hub Cloud et mises à jour ne s'activent que sur autorisation explicite. Rien n'est envoyé en silence.",
+                  tone: 'var(--info)',
+                },
                 ].map((card) => {
                   const Icon = card.icon
                   return (
@@ -348,6 +347,7 @@ export function Onboarding() {
                   ))}
                 </div>
               )}
+
               <Alert tone="success" title="Sécurité des chemins">
                 NEMESIS refuse toute opération hors des dossiers surveillés et des périmètres que vous ajoutez explicitement dans Permissions.
                 La suppression définitive de fichiers et l'exécution de programmes sont désactivées.
@@ -476,12 +476,16 @@ export function Onboarding() {
               {isExternal && (
                 <>
                   <Alert tone="warning" title={`Données transmises à ${ai.provider_label}`}>
-                    {ai.disclosure ||
-                      "En utilisant l'IA, le texte de vos messages est transmis au fournisseur choisi. NEMESIS n'envoie jamais vos fichiers automatiquement."}
+                    {ai.disclosure || "En utilisant l'IA, le texte de vos messages est transmis au fournisseur choisi. NEMESIS n'envoie jamais vos fichiers automatiquement."}
                   </Alert>
                   <div className="rounded-2xl p-4" style={{ background: 'var(--bg-elevated)', border: '1px solid var(--border-subtle)' }}>
                     <label className="flex items-start gap-2.5 cursor-pointer text-[12px] leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
-                      <input type="checkbox" className="mt-1" checked={consent} onChange={(event) => setConsent(event.target.checked)} />
+                      <input
+                        type="checkbox"
+                        className="mt-1"
+                        checked={consent}
+                        onChange={(event) => setConsent(event.target.checked)}
+                      />
                       <span>
                         J'ai lu la notice et j'accepte que mes messages soient transmis à{' '}
                         <strong style={{ color: 'var(--text-primary)' }}>{ai.provider_label}</strong>. Aucun fichier n'est envoyé automatiquement.
@@ -523,17 +527,22 @@ export function Onboarding() {
                     maxLength={40}
                     onChange={(event) => setName(event.target.value)}
                     placeholder="NEMESIS"
+                    aria-label="Nom de votre assistant"
                   />
                 </Field>
                 <div>
                   <label className="label">Thème de l'interface</label>
                   <div className="grid grid-cols-2 gap-2.5">
-                    {(
-                      [
-                        ['dark', 'Sombre', Moon],
-                        ['light', 'Clair', Sun],
-                      ] as Array<[ThemeMode, string, typeof Moon]>
-                    ).map(([mode, label, Icon]) => (
+                    {[{
+                      mode: 'dark',
+                      label: 'Sombre',
+                      icon: Moon,
+                    },
+                    {
+                      mode: 'light',
+                      label: 'Clair',
+                      icon: Sun,
+                    }].map(({ mode, label, Icon }) => (
                       <button
                         key={mode}
                         type="button"
@@ -555,32 +564,43 @@ export function Onboarding() {
                 </div>
               </div>
 
-              <div className="rounded-2xl px-4" style={{ background: 'var(--bg-elevated)', border: '1px solid var(--border-subtle)' }}>
-                <div className="flex items-center justify-between gap-4 py-3.5">
-                  <div>
-                    <div className="text-[13px] font-semibold" style={{ color: 'var(--text-primary)' }}>Lancer NEMESIS au démarrage de Windows</div>
-                    <div className="text-[11.5px] mt-0.5" style={{ color: 'var(--text-secondary)' }}>
-                      Facultatif. Démarre NEMESIS à l'ouverture de votre session Windows (sans droits administrateur) ; désactivable à tout moment.
-                    </div>
-                  </div>
-                  <Toggle checked={autostart} onChange={setAutostart} label="Démarrage automatique" />
-                </div>
-              </div>
-
               <div className="rounded-2xl p-4" style={{ background: 'var(--bg-elevated)', border: '1px solid var(--border-subtle)' }}>
                 <div className="text-[12px] font-bold uppercase tracking-wide mb-3" style={{ color: 'var(--text-muted)' }}>
                   Résumé de votre configuration
                 </div>
                 <div className="space-y-2 text-[12.5px]">
-                  {[
-                    ["Nom de l'assistant", name.trim() || 'NEMESIS'],
-                    ['Thème', theme === 'dark' ? 'Sombre' : 'Clair'],
-                    ['Dossiers surveillés', folders.length ? folders.join(' · ') : 'Aucun'],
-                    ['Organisation automatique', autoOrganize ? 'Activée (selon permissions)' : 'Désactivée (manuelle)'],
-                    ['Événements surveillés', events.length ? events.join(', ') : 'created, moved (par défaut)'],
-                    ['Intelligence artificielle', aiSummary],
-                    ['Mémoire IA locale', configured ? (memory ? 'Activée' : 'Désactivée') : 'Sans objet'],
-                    ['Démarrage Windows', autostart ? 'Activé' : 'Désactivé'],
+                  {[{
+                    label: 'Nom de l\'assistant',
+                    value: name.trim() || 'NEMESIS',
+                  },
+                    {
+                      label: 'Thème',
+                      value: theme === 'dark' ? 'Sombre' : 'Clair',
+                    },
+                    {
+                      label: 'Dossiers surveillés',
+                      value: folders.length ? folders.join(' · ') : 'Aucun',
+                    },
+                    {
+                      label: 'Organisation automatique',
+                      value: autoOrganize ? 'Activée (selon permissions)' : 'Désactivée (manuelle)',
+                    },
+                    {
+                      label: 'Événements surveillés',
+                      value: events.length ? events.join(', ') : 'created, moved (par défaut)',
+                    },
+                    {
+                      label: 'Intelligence artificielle',
+                      value: aiSummary,
+                    },
+                    {
+                      label: 'Mémoire IA locale',
+                      value: configured ? (memory ? 'Activée' : 'Désactivée') : 'Sans objet',
+                    },
+                    {
+                      label: 'Démarrage Windows',
+                      value: autostart ? 'Activé' : 'Désactivé',
+                    },
                   ].map(([label, value]) => (
                     <div key={label} className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-0.5 sm:gap-4">
                       <span className="shrink-0" style={{ color: 'var(--text-secondary)' }}>{label}</span>

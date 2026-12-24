@@ -1,21 +1,5 @@
 import { useEffect, useState } from 'react'
-import {
-  FolderCog,
-  FolderOpen,
-  FolderPlus,
-  HardDrive,
-  Info,
-  Moon,
-  RotateCcw,
-  Save,
-  Settings as SettingsIcon,
-  ShieldAlert,
-  Sun,
-  UserRound,
-  X,
-} from 'lucide-react'
-import { call } from '../lib/bridge'
-import { errMessage, useApp } from '../lib/app-context'
+import { useApp } from '../lib/app-context'
 import { usePickFolder } from '../lib/actions'
 import { formatDateTime } from '../lib/format'
 import type { ThemeMode } from '../types'
@@ -174,12 +158,18 @@ export function SettingsPage() {
               <div>
                 <label className="label">Thème</label>
                 <div className="grid grid-cols-2 gap-3">
-                  {(
-                    [
-                      ['dark', 'Sombre', Moon, 'Anthracite & bleu nuit, accents violet/bleu'],
-                      ['light', 'Clair', Sun, 'Fond lumineux et contrastes doux'],
-                    ] as Array<[ThemeMode, string, typeof Moon, string]>
-                  ).map(([mode, label, Icon, desc]) => (
+                  {[{
+                    mode: 'dark',
+                    label: 'Sombre',
+                    icon: Moon,
+                    desc: 'Anthracite & bleu nuit, accents violet/bleu',
+                  },
+                  {
+                    mode: 'light',
+                    label: 'Clair',
+                    icon: Sun,
+                    desc: 'Fond lumineux et contrastes doux',
+                  }].map(({ mode, label, Icon, desc }) => (
                     <button
                       key={mode}
                       type="button"
@@ -205,23 +195,13 @@ export function SettingsPage() {
           </Card>
 
           <Card>
-            <CardTitle
-              title="Dossiers surveillés"
-              subtitle="NEMESIS ne lit et ne déplace des fichiers que dans ces dossiers (et les périmètres que vous ajoutez aux permissions)."
-              icon={FolderCog}
-              action={<Button size="sm" variant="primary" icon={FolderPlus} loading={busy === 'folders'} onClick={() => void addFolder()}>Ajouter un dossier</Button>}
-            />
+            <CardTitle title="Dossiers surveillés" subtitle="NEMESIS ne lit et ne déplace des fichiers que dans ces dossiers (et les périmètres que vous ajoutez aux permissions)." icon={FolderCog} action={<Button size="sm" variant="primary" icon={FolderPlus} loading={busy === 'folders'} onClick={() => void addFolder()}>Ajouter un dossier</Button>} />
             <div className="space-y-2">
               {cfg.watched_folders.map((folder) => (
                 <div key={folder} className="flex items-center gap-3 rounded-xl px-3.5 py-2.5" style={{ background: 'var(--bg-elevated)', border: '1px solid var(--border-subtle)' }}>
                   <FolderOpen size={16} className="shrink-0" style={{ color: 'var(--accent)' }} />
                   <span className="font-mono-code text-[11.5px] flex-1 min-w-0 break-all" style={{ color: 'var(--text-primary)' }}>{folder}</span>
-                  <IconButton
-                    title={cfg.watched_folders.length <= 1 ? 'Au moins un dossier est requis' : 'Retirer ce dossier'}
-                    icon={X}
-                    disabled={busy === 'folders'}
-                    onClick={() => void removeFolder(folder)}
-                  />
+                  <IconButton title={cfg.watched_folders.length <= 1 ? 'Au moins un dossier est requis' : 'Retirer ce dossier'} icon={X} disabled={busy === 'folders'} onClick={() => void removeFolder(folder)} />
                 </div>
               ))}
             </div>
@@ -233,30 +213,10 @@ export function SettingsPage() {
           <Card>
             <CardTitle title="Surveillance & tri" subtitle="Réglages appliqués par défaut aux analyses et classements." icon={FolderCog} />
             <div className="divide-y" style={{ borderColor: 'var(--border-subtle)' }}>
-              <SwitchRow
-                title="Organiser automatiquement les nouveaux fichiers"
-                description="Chaque nouveau fichier déclenche un classement du dossier concerné. Désactivé par défaut ; les déplacements restent soumis à vos permissions."
-                checked={autoOrganize}
-                onChange={setAutoOrganize}
-              />
-              <SwitchRow
-                title="Nettoyer les noms de fichiers"
-                description="Retire les suffixes « (1) », « - Copie », remplace les tirets bas par des espaces, etc."
-                checked={cleanNames}
-                onChange={setCleanNames}
-              />
-              <SwitchRow
-                title="Détecter les doublons par SHA-256"
-                description="Compare les empreintes des fichiers pour isoler les doublons dans le sous-dossier « Doublons »."
-                checked={detectDuplicates}
-                onChange={setDetectDuplicates}
-              />
-              <SwitchRow
-                title="Simulation par défaut (aucun fichier déplacé)"
-                description="L'aperçu du tri reste toujours une simulation ; ce réglage s'applique aux appels sans mode explicite."
-                checked={dryRunDefault}
-                onChange={setDryRunDefault}
-              />
+              <SwitchRow title="Organiser automatiquement les nouveaux fichiers" description="Chaque nouveau fichier déclenche un classement du dossier concerné. Désactivé par défaut ; les déplacements restent soumis à vos permissions." checked={autoOrganize} onChange={setAutoOrganize} />
+              <SwitchRow title="Nettoyer les noms de fichiers" description="Retire les suffixes « (1) », « - Copie », remplace les tirets bas par des espaces, etc." checked={cleanNames} onChange={setCleanNames} />
+              <SwitchRow title="Détecter les doublons par SHA-256" description="Compare les empreintes des fichiers pour isoler les doublons dans le sous-dossier « Doublons »." checked={detectDuplicates} onChange={setDetectDuplicates} />
+              <SwitchRow title="Simulation par défaut (aucun fichier déplacé)" description="L'aperçu du tri reste toujours une simulation ; ce réglage s'applique aux appels sans mode explicite." checked={dryRunDefault} onChange={setDryRunDefault} />
             </div>
             <div className="mt-3">
               <label className="label">Événements surveillés</label>
@@ -291,13 +251,7 @@ export function SettingsPage() {
 
           <Card>
             <CardTitle title="Démarrage automatique" subtitle="Lancer NEMESIS à l'ouverture de votre session Windows (facultatif)." icon={RotateCcw} />
-            <SwitchRow
-              title="Démarrer NEMESIS automatiquement avec Windows"
-              description="Ajoute un raccourci dans le dossier Démarrage de l'utilisateur courant. Désactivable à tout moment ; la surveillance ne démarre que lorsque l'application est lancée."
-              checked={boot.autostart_enabled}
-              onChange={(value) => void toggleAutostart(value)}
-              disabled={busy === 'autostart'}
-            />
+            <SwitchRow title="Démarrer NEMESIS automatiquement avec Windows" description="Ajoute un raccourci dans le dossier Démarrage de l'utilisateur courant. Désactivable à tout moment ; la surveillance ne démarre que lorsque l'application est lancée." checked={boot.autostart_enabled} onChange={(value) => void toggleAutostart(value)} disabled={busy === 'autostart'} />
           </Card>
         </div>
 
@@ -305,13 +259,7 @@ export function SettingsPage() {
           <Card>
             <CardTitle title="À propos de NEMESIS" subtitle="Logiciel open source local-first." icon={Info} />
             <div className="space-y-2.5 text-[12.5px]">
-              {[
-                ['Version', `v${boot.app.version}`],
-                ['Licence', 'AGPL-3.0-or-later'],
-                ['Plateforme', boot.app.platform],
-                ['Mode réseau', boot.network.online ? 'Connecté (services distants optionnels inactifs par défaut)' : 'Local (hors ligne)'],
-                ['Surveillance', boot.watcher.mode === 'stopped' ? 'Arrêtée' : `${boot.watcher.mode} · ${boot.dashboard.watcher.watched_folders.length} dossier(s)`],
-              ].map(([label, value]) => (
+              {[['Version', `v${boot.app.version}`], ['Licence', 'AGPL-3.0-or-later'], ['Plateforme', boot.app.platform], ['Mode réseau', boot.network.online ? 'Connecté (services distants optionnels inactifs par défaut)' : 'Local (hors ligne)'], ['Surveillance', boot.watcher.mode === 'stopped' ? 'Arrêtée' : `${boot.watcher.mode} · ${boot.dashboard.watcher.watched_folders.length} dossier(s)`],].map(([label, value]) => (
                 <div key={label} className="flex items-start justify-between gap-3">
                   <span style={{ color: 'var(--text-secondary)' }}>{label}</span>
                   <span className="font-medium text-right" style={{ color: 'var(--text-primary)' }}>{value}</span>
@@ -324,8 +272,7 @@ export function SettingsPage() {
                 {boot.app.data_dir}
               </div>
               <div className="hint mt-1.5">
-                Les exports, sauvegardes, vérifications d'intégrité et l'effacement des données locales sont des opérations
-                d'administration réalisées depuis NEMESIS ADMIN par le propriétaire de l'installation.
+                Les exports, sauvegardes, vérifications d'intégrité et l'effacement des données locales sont des opérations d'administration réalisées depuis NEMESIS ADMIN par le propriétaire de l'installation.
               </div>
             </div>
             <div className="mt-4 flex flex-wrap gap-2">
@@ -342,8 +289,7 @@ export function SettingsPage() {
                 Aucun compte, aucun mot de passe, aucun serveur central. Fichiers, règles, historique, rapports et base SQLite restent sur ce PC.
               </Alert>
               <Alert tone="info" title="Services facultatifs">
-                IA, Hub Cloud et mises à jour sont configurés globalement par le propriétaire dans NEMESIS ADMIN. Vous gardez le contrôle
-                de vos permissions personnelles et de vos préférences IA.
+                IA, Hub Cloud et mises à jour sont configurés globalement par le propriétaire dans NEMESIS ADMIN. Vous gardez le contrôle de vos permissions personnelles et de vos préférences IA.
               </Alert>
               <div className="flex flex-wrap gap-2">
                 <Button size="sm" icon={ShieldAlert} onClick={() => navigate('permissions')}>Permissions</Button>

@@ -1,4 +1,5 @@
 import { BellRing, Menu, Moon, Sun, Wifi, WifiOff } from 'lucide-react'
+import { UpdateBadge } from './UpdateBadge'
 import { useApp } from '../lib/app-context'
 import type { PageDefinition } from '../navigation/registry'
 
@@ -69,6 +70,8 @@ export function Topbar({ page, onMenu }: { page: PageDefinition; onMenu: () => v
           {online ? <Wifi size={13} /> : <WifiOff size={13} />}
           <span className="hidden sm:inline">{online ? 'En ligne' : 'Hors ligne'}</span>
         </span>
+
+        <UpdateBadge />
 
         <button
           type="button"

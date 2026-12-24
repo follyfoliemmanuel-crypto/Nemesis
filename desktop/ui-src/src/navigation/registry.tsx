@@ -24,6 +24,8 @@ import { ActivityPage } from '../pages/Activity'
 import { AIPage } from '../pages/AI'
 import { SettingsPage } from '../pages/Settings'
 import { ServicesPage } from '../pages/Services'
+import { UpdatesAdminPage } from '../pages/UpdatesAdmin'
+import { UpdatesPage } from '../pages/Updates'
 
 export interface PageDefinition {
   id: PageId
@@ -127,6 +129,22 @@ export const PAGES: PageDefinition[] = [
     icon: Plug,
     group: 'Système',
     component: ServicesPage,
+  },
+  {
+    id: 'updates',
+    label: 'Mises à jour',
+    subtitle: 'Vérifier et gérer les nouvelles versions de NEMESIS',
+    icon: Zap,
+    group: 'Système',
+    component: UpdatesPage,
+  },
+  {
+    id: 'updates-admin',
+    label: 'Mises à jour (Admin)',
+    subtitle: 'Publier et gérer les versions de l\'application',
+    icon: Rocket,
+    group: 'Administration',
+    component: UpdatesAdminPage,
   },
 ]
 

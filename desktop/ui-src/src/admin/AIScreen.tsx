@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
 import { useAdmin } from './context'
-import { Alert, Badge, Button, Card, Container, Header, Main, Section, Spinner } from '../components/ui'
+import { Badge, Button, Card, StatCard, Spinner } from './ui'
 import { useLocation, useNavigate } from 'react-router-dom'
+import { errMessage } from './context'
 
 export function AIScreen({ run, refreshSession }: { run: any; refreshSession: any }) {
   [aiStatus, setAiStatus] = useState<any>(null)
@@ -32,20 +33,18 @@ export function AIScreen({ run, refreshSession }: { run: any; refreshSession: an
   const keyLabel = aiStatus.active.needs_key ? 'Clé API présente' : 'Pas de clé requise'
 
   return (
-    <Container>
-      <Header>
-        <h2>Intelligence artificielle</h2>
-      </Header>
+    <div className="p-6 bg-[var(--bg-elevated)] rounded-lg">
+      <h2 className="text-xl font-bold">Intelligence artificielle</h2>
 
-      <Section>
+      <section>
         <Badge tone={aiStatus.active.external ? 'warning' : 'success'}>
           {aiStatus.active.provider_label}
         </Badge>
         <p>Prêt : {String(aiStatus.active.ready)}</p>
         {aiStatus.active.reason && <p>{aiStatus.active.reason}</p>}
-      </Section>
+      </section>
 
-      <Section>
+      <section>
         <h3>Fournisseurs</h3>
         {aiStatus.providers.map((p: any) => (
           <div key={p.id} style={{ marginBottom: '10px', padding: '8px', border: '1px solid var(--border-subtle)', borderRadius: '4px' }}>
@@ -55,18 +54,18 @@ export function AIScreen({ run, refreshSession }: { run: any; refreshSession: an
             {p.needs_key && <span>{keyLabel}</span>}
           </div>
         ))}
-      </Section>
+      </section>
 
-      <Section>
+      <section>
         <h3>Quotas</h3>
         <p>Global quotidien : {aiStatus.quotas?.global_daily || '—'}</p>
         <p>Par profil quotidien : {aiStatus.quotas?.per_profile_daily || '—'}</p>
-      </Section>
+      </section>
 
-      <Section>
+      <section>
         <h3>Déclaration</h3>
         <p>{aiStatus.disclosure}</p>
-      </Section>
-    </Container>
+      </section>
+    </div>
   )
 }

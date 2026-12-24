@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useAdmin } from './context'
 import { Badge, Button, Card, StatCard, Spinner } from './ui'
-import { Alert as AlertOriginal } from './ui'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { errMessage } from './context'
 
@@ -22,7 +21,7 @@ export function DashboardScreen({ run, refreshSession }: { run: any; refreshSess
         setRuntime(runtimeResult.ok ? runtimeResult : null)
         setMetrics(metricsResult.ok ? metricsResult : null)
       } catch (e: any) {
-        // alert(errMessage(e))  // Debug
+        // notify('error', errMessage(e))  // Debug only
       } finally {
         setLoading(false)
       }

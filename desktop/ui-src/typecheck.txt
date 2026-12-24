@@ -1,0 +1,4 @@
+src/pages/AI.tsx(86,43): error TS1005: '}' expected.
+src/pages/AI.tsx(86,147): error TS1381: Unexpected token. Did you mean `{'}'}` or `&rbrace;`?
+src/pages/AI.tsx(100,31): error TS1005: '}' expected.
+src/pages/AI.tsx(100,40): error TS1381: Unexpected token. Did you mean `{'}'}` or `&rbrace;`?

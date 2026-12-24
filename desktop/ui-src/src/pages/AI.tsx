@@ -1,2 +1,248 @@
 import { useMemo, useState } from 'react'
-import {\n  Bot,\n  BrainCircuit,\n  CheckCircle2,\n  FolderOpen,\n  Info,\n  Moon,\n  Rocket,\n  ShieldCheck,\n  Sparkles,\n  Sun,\n  UserRound,\n  Wand2,\n  X,\n} from 'lucide-react'\nimport logo from '../assets/logo.png'\nimport { call } from '../lib/bridge'\nimport { errMessage, useApp } from '../lib/app-context'\nimport type { ThemeMode } from '../types'\nimport { Alert, Badge, Button, Field, Toggle } from './ui'\nimport { cn } from '../lib/cn'\n\nexport function AIPage() {\n  const { boot, refresh, notify } = useApp()\n  const ai = boot.ai\n  const cfg = boot.config\n\n  const configured = Boolean(ai.provider) && ai.provider !== 'none'\n  const isExternal = configured && Boolean(ai.external)\n  const [showMemory, setShowMemory] = useState(Boolean(ai.memory_enabled))\n  const [name, setName] = useState(cfg.assistant_name)\n  const [busy, setBusy] = useState(false)\n\n  const progress = useMemo(() => Math.round(50), [step])\n\n  const aiReason = ai.reason ? (\n    ai.available\n      ? isExternal\n        ? 'Prête après consentement explicite pour chaque envoi.'\n        : 'Le modèle fonctionne localement : aucune donnée ne quitte ce PC.'\n      : ai.reason\n  ) : ai.message\n\n  return (\n    <div className=\"fixed inset-0 z-[85] overflow-y-auto\" style={{ background: 'var(--bg-app)' }}>\n      <div className=\"mx-auto max-w-5xl px-4 py-6 md:py-10\">\n        <div className=\"flex items-center justify-between gap-3 mb-5\">\n          <div className=\"flex items-center gap-3\">\n            <div\n              className=\"flex h-11 w-11 items-center justify-center rounded-2xl overflow-hidden\"\n              style={{ background: 'var(--gradient-brand)', boxShadow: 'var(--shadow-glow)' }}\n            >\n              <img src={logo} alt=\"\" className=\"h-10 w-10 object-contain\" />\n            </div>\n            <div>\n              <div className=\"text-[16px] font-bold leading-tight\" style={{ color: 'var(--text-primary)' }}>\n                Intelligence Artificielle\n              </div>\n              <div className=\"text-[11.5px]\" style={{ color: 'var(--text-muted)' }}>\n                Configuration globale par NEMESIS ADMIN · tout reste sur cet ordinateur\n              </div>\n            </div>\n          </div>\n\n          <Button variant=\"ghost\" icon={X} onClick={() => void navigate('settings')}>Retour</Button>\n        </div>\n\n        <div className=\"card p-5 md:p-7\">\n          <div className=\"flex items-start gap-3 mb-5\">\n            <span\n              className=\"flex h-11 w-11 items-center justify-center rounded-2xl overflow-hidden\"\n              style={{ background: 'var(--accent-soft)', color: 'var(--accent)' }}\n            >\n              <Sparkles size={21} />\n            </span>\n            <div>\n              <h2 className=\"text-lg md:text-xl font-bold\" style={{ color: 'var(--text-primary)' }}>\n                {configured ? 'IA configurée' : 'IA inactive (mode local)'}\n              </h2>\n              <p className=\"text-[12.5px] mt-1 leading-relaxed\" style={{ color: 'var(--text-secondary)' }}>\n                {configured\n                  ? isExternal\n                    ? 'Fournisseur distant : une envoi de messages est déclenché après votre consentement.'\n                    : 'Modèle local : aucune donnée ne quitte cet ordinateur.'\n                  : 'Le propriétaire de l'installation peut activer un modèle dans NEMESIS ADMIN. Sans IA, NEMESIS reste entièrement fonctionnel.'}\n              </p>\n            </div>\n          </div>\n\n          {/* Section IA Disponible */}\n          {configured && (\n            <div className=\"space-y-4\">\n              <div className=\"rounded-2xl p-4\" style={{ background: 'var(--bg-elevated)', border: '1px solid var(--border-subtle)' }}>\n                <div className=\"flex items-start gap-3\">\n                  <span\n                    className=\"flex h-10 w-10 shrink-0 items-center justify-center rounded-xl\"\n                    style={{ background: configured ? 'var(--gradient-brand)' : 'var(--bg-surface)', color: configured ? '#fff' : 'var(--text-secondary)' }}\n                  >\n                    {Sparkles size={18} }\n                  </span>\n                  <div className=\"min-w-0 flex-1\">\n                    <div className=\"flex flex-wrap items-center gap-2\">\n                      <span className=\"text-[13.5px] font-semibold\" style={{ color: 'var(--text-primary)' }}>\n                        {ai.provider_label}\n                      </span>\n                      {configured && (\n                        <Badge tone={ai.available ? 'success' : 'warning'}>\n                          {ai.available ? 'Disponible' : 'Indisponible'}\n                        </Badge>\n                      )}\n                      {configured && isExternal && (\n                        <Badge tone=\"warning\">Fournisseur distant</Badge>\n                      )}\n                    </div>\n                    <div className=\"text-[12px] mt-1 leading-relaxed\" style={{ color: 'var(--text-secondary)' }}>\n                      {configured\n                        ? ai.available\n                          ? isExternal\n                            ? 'Prête après consentement explicite pour chaque envoi.'\n                            : 'Le modèle fonctionne localement : aucune donnée ne quitte ce PC.'\n                          : aiReason\n                        : \"Le propriétaire de l'installation peut activer un modèle local ou un fournisseur distant dans NEMESIS ADMIN. Sans IA, tout NEMESIS reste entièrement fonctionnel.\"}\n                    </div>\n                  </div>\n                </div>\n              </div>\n\n              {!configured && (\n                <Alert tone=\"success\" title=\"Sans IA : un choix complet\">\n                  Le tri, la surveillance, les règles, les rapports PDF/Excel, les notifications et l'historique fonctionnent sans IA.\n                  Vous pourrez en profiter plus tard si le propriétaire active un fournisseur.\n                </Alert>\n              )}\n\n              {configured && !ai.available && (\n                <Alert tone=\"warning\" title=\"IA indisponible pour le moment\">\n                  {aiReason}\n                </Alert>\n              )}\n\n              {isExternal && (\n                <>\n                  <Alert tone=\"warning\" title={`Données transmises à ${ai.provider_label}`}>\n                    {ai.disclosure || 'En utilisant l'IA, le texte de vos messages est transmis au fournisseur choisi. NEMESIS n'envoie jamais vos fichiers automatiquement.'}\n                  </Alert>\n                  <div className=\"rounded-2xl p-4\" style={{ background: 'var(--bg-elevated)', border: '1px solid var(--border-subtle)' }}>\n                    <label className=\"flex items-start gap-2.5 cursor-pointer text-[12px] leading-relaxed\" style={{ color: 'var(--text-secondary)' }}>\n                      <input type=\"checkbox\" className=\"mt-1\" checked={true} onChange={(event) => setShowMemory(event.target.checked)} />\n                      <span>\n                        J'ai lu la notice et j'accepte la transmission de mes messages à <strong>{ai.provider_label}</strong>. Aucun fichier n'est envoyé automatiquement. Je peux retirer ce consentement à tout moment dans la page Paramètres.\n                      </span>\n                    </label>\n                  </div>\n                </>\n              )}\n\n              {configured && !isExternal && ai.available && (\n                <Alert tone=\"success\" title=\"Traitement local\">\n                  Le modèle d'intelligence artificielle fonctionne sur votre ordinateur : aucune donnée ne quitte la machine.\n                </Alert>\n              )}\n\n              {configured && (\n                <div className=\"flex items-center justify-between gap-4 rounded-2xl px-4 py-3\" style={{ background: 'var(--bg-elevated)', border: '1px solid var(--border-subtle)' }}>\n                  <div>\n                    <div className=\"text-[12.5px] font-semibold\" style={{ color: 'var(--text-primary)' }}>Mémoriser les conversations (facultatif)</div>\n                    <div className=\"text-[11.5px] mt-0.5\" style={{ color: 'var(--text-secondary)' }}>\n                      Stockées uniquement dans la base locale NEMESIS de votre profil. Effaçables à tout moment.\n                    </div>\n                  </div>\n                  <Toggle checked={showMemory} onChange={(e) => setShowMemory(e.target.checked)} label=\"Mémoire locale\" />\n                </div>\n              )}\n            </div>\n          )}\n\n          {/* Section sans IA */}\n          {!configured && (\n            <Alert tone=\"success\" title=\"Sans IA : un choix complet\">\n              Le tri, la surveillance, les règles, les rapports PDF/Excel, les notifications et l'historique fonctionnent sans IA.\n              Vous pourrez en profiter plus tard si le propriétaire active un fournisseur.\n            </Alert>\n          )}\n\n          {/* Section IA indisponible */}\n          {configured && !ai.available && (\n            <Alert tone=\"warning\" title=\"IA indisponible pour le moment\">\n              {aiReason}\n            </Alert>\n          )}\n\n          {/* Navigation */}\n          <div\n            className=\"flex flex-wrap items-center justify-between gap-2 mt-6 pt-4\"\n            style={{ borderTop: '1px solid var(--border-subtle)' }}\n          >\n            <Button variant=\"ghost\" icon={ArrowLeft} onClick={() => void navigate('settings')}>Précédent</Button>\n            <Button variant=\"primary\" icon={CheckCircle2} onClick={() => void navigate('dashboard')}>Terminer</Button>\n          </div>\n        </div>\n\n        <div className={cn('mt-4 text-center text-[11px]')} style={{ color: 'var(--text-muted)' }}>\n          {boot.app.name} v{boot.app.version} · Licence AGPL-3.0-or-later · Vos données restent dans{' '}\n          <span className=\"font-mono-code\">{boot.app.data_dir}</span>\n        </div>\n      </div>\n    </div>\n  )\n}\n
+import {
+  Bot,
+  BrainCircuit,
+  CheckCircle2,
+  FolderOpen,
+  Info,
+  Moon,
+  Rocket,
+  ShieldCheck,
+  Sparkles,
+  Sun,
+  UserRound,
+  Wand2,
+  X,
+} from 'lucide-react'
+import logo from '../assets/logo.png'
+import { call } from '../lib/bridge'
+import { errMessage, useApp } from '../lib/app-context'
+import type { ThemeMode } from '../types'
+import { cn } from '../lib/cn'
+import { useNavigate } from 'react-router-dom'
+
+export function AIPage() {
+  const { boot, refresh, notify } = useApp()
+  const navigate = useNavigate()
+  const ai = boot.ai
+  const cfg = boot.config
+
+  const configured = Boolean(ai.provider) && ai.provider !== 'none'
+  const isExternal = configured && Boolean(ai.external)
+  const [showMemory, setShowMemory] = useState(Boolean(ai.memory_enabled))
+  const [name, setName] = useState(cfg.assistant_name)
+  const [busy, setBusy] = useState(false)
+
+  // Compute AI reason text
+  const aiReason = ai.reason
+    ? ai.available
+      ? isExternal
+        ? 'Prête après consentement explicite pour chaque envoi.'
+        : 'Le modèle fonctionne localement : aucune donnée ne quitte ce PC.'
+      : ai.reason
+    : ai.message
+
+  // Sparkles element to avoid JSX brace issues
+  const sparkles = (
+    <span
+      className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl"
+      style={{ background: configured ? 'var(--gradient-brand)' : 'var(--bg-surface)', color: configured ? '#fff' : 'var(--text-secondary)' }}
+    >
+      <Sparkles size={18} />
+    </span>
+  )
+
+  return (
+    <div className="fixed inset-0 z-[85] overflow-y-auto" style={{ background: 'var(--bg-app)' }}>
+      <div className="mx-auto max-w-5xl px-4 py-6 md:py-10">
+        <div className="flex items-center justify-between gap-3 mb-5">
+          <div className="flex items-center gap-3">
+            <div
+              className="flex h-11 w-11 items-center justify-center rounded-2xl overflow-hidden"
+              style={{ background: 'var(--gradient-brand)', boxShadow: 'var(--shadow-glow)' }}
+            >
+              <img src={logo} alt="" className="h-10 w-10 object-contain" />
+            </div>
+            <div>
+              <div className="text-[16px] font-bold leading-tight" style={{ color: 'var(--text-primary)' }}>
+                Intelligence Artificielle
+              </div>
+              <div className="text-[11.5px]" style={{ color: 'var(--text-muted)' }}>
+                Configuration globale par NEMESIS ADMIN · tout reste sur cet ordinateur
+              </div>
+            </div>
+          </div>
+
+          <button className="btn btn-ghost w-8 h-8 rounded-full flex items-center justify-center" onClick={() => void navigate('settings')}>
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        <div className="card p-5 md:p-7">
+          <div className="flex items-start gap-3 mb-5">
+            <span className="flex h-11 w-11 items-center justify-center rounded-2xl overflow-hidden">
+              {sparkles}
+            </span>
+            <div>
+              <h2 className="text-lg md:text-xl font-bold" style={{ color: 'var(--text-primary)' }}>
+                {configured ? 'IA configurée' : 'IA inactive (mode local)'}
+              </h2>
+              <p className="text-[12.5px] mt-1 leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
+                {configured
+                  ? isExternal
+                    ? 'Fournisseur distant : une envoi de messages est déclenché après votre consentement.'
+                    : 'Modèle local : aucune donnée ne quitte cet ordinateur.'
+                  : aiReason}
+              </p>
+            </div>
+          </div>
+
+          <div className="space-y-4">
+            <div className="rounded-2xl p-4" style={{ background: 'var(--bg-elevated)', border: '1px solid var(--border-subtle)' }}>
+              <div className="flex items-start gap-3">
+                <span
+                  className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl"
+                  style={{ background: configured ? 'var(--gradient-brand)' : 'var(--bg-surface)', color: configured ? '#fff' : 'var(--text-secondary)' }}
+                >
+                  {sparkles}
+                </span>
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-[13.5px] font-semibold" style={{ color: 'var(--text-primary)' }}>
+                      {ai.provider_label}
+                    </span>
+                    {configured && (
+                      <span className="inline-flex items-center gap-2 rounded bg-[var(--accent-soft)] px-2.5 py-0.5 text-sm">
+                        {ai.available ? <ShieldCheck className="h-4 w-4" /> : <X className="h-4 w-4" />}
+                        {ai.available ? 'Disponible' : 'Indisponible'}
+                      </span>
+                    )}
+                    {configured && isExternal && (
+                      <span className="inline-flex items-center gap-2 rounded bg-[var(--accent-soft)] px-2.5 py-0.5 text-sm">
+                        <Bot className="h-4 w-4" /> Fournisseur distant
+                      </span>
+                    )}
+                  </div>
+                  <div className="text-[12px] mt-1 leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
+                    {configured
+                      ? ai.available
+                        ? isExternal
+                          ? 'Prête après consentement explicite pour chaque envoi.'
+                          : 'Le modèle fonctionne localement : aucune donnée ne quitte ce PC.'
+                        : aiReason
+                      : aiReason}
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {configured && !ai.available && (
+              <div className="rounded-2xl p-4 bg-[var(--bg-surface)] border border-[var(--border-subtle)]">
+                <p className="text-[12px] text-[var(--warning)]">
+                  {aiReason}
+                </p>
+              </div>
+            )}
+
+            {isExternal && (
+              <>
+                <div className="rounded-2xl p-4 bg-[var(--bg-surface)] border border-[var(--border-subtle)]">
+                  <p className="text-[12px] text-[var(--warning)]">
+                    Données transmises à {ai.provider_label}
+                    {ai.disclosure || 'En utilisant l\'IA, le texte de vos messages est transmis au fournisseur choisi. NEMESIS n\'envoie jamais vos fichiers automatiquement.'}
+                  </p>
+                  <label className="flex items-start gap-2.5 cursor-pointer text-[12px] leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
+                    <input type="checkbox" className="mt-1" checked={true} onChange={(event) => setShowMemory(event.target.checked)} />
+                    <span>
+                      J'ai lu la notice et j'accepte la transmission de mes messages à <strong>{ai.provider_label}</strong>. Aucun fichier n'est envoyé automatiquement. Je peux retirer ce consentement à tout moment dans la page Paramètres.
+                    </span>
+                  </label>
+                </div>
+              </>
+            )}
+
+            {configured && !isExternal && ai.available && (
+              <div className="rounded-2xl p-4 bg-[var(--success)] text-[var(--success)]">
+                <p className="text-[12px]">
+                  Traitement local: le modèle d'intelligence artificielle fonctionne sur votre ordinateur : aucune donnée ne quitte la machine.
+                </p>
+              </div>
+            )}
+
+            {configured && !ai.available && (
+              <div className="rounded-2xl p-4 bg-[var(--warning)] text-[var(--warning)]">
+                <p className="text-[12px]">
+                  IA indisponible pour le moment: {aiReason}
+                </p>
+              </div>
+            )}
+
+            {configured && (
+              <div className="flex items-center justify-between gap-4 rounded-2xl px-4 py-3" style={{ background: 'var(--bg-elevated)', border: '1px solid var(--border-subtle)' }}>
+                <div>
+                  <div className="text-[12.5px] font-semibold" style={{ color: 'var(--text-primary)' }}>Mémoriser les conversations (facultatif)</div>
+                  <div className="text-[11.5px] mt-0.5" style={{ color: 'var(--text-secondary)' }}>
+                    Stockées uniquement dans la base locale NEMESIS de votre profil. Effaçables à tout moment.
+                  </div>
+                </div>
+                <button
+                  onClick={(e: any) => { e.target.checked = !e.target.checked; setShowMemory(e.target.checked); }}
+                  className="btn btn-sm px-3 py-1 rounded text-[11px]"
+                >
+                  {showMemory ? 'Désactiver mémoire' : 'Activer mémoire'}
+                </button>
+              </div>
+            )}
+
+            {!configured && (
+              <div className="rounded-2xl p-4 bg-[var(--bg-surface)] border border-[var(--border-subtle)]">
+                <p className="text-[12px] text-[var(--success)]">
+                  Sans IA : un choix complet
+                  Le tri, la surveillance, les règles, les rapports PDF/Excel, les notifications et l'historique fonctionnent sans IA.
+                  Vous pourrez en profiter plus tard si le propriétaire active un fournisseur.
+                </p>
+              </div>
+            )}
+
+            {configured && !ai.available && (
+              <div className="rounded-2xl p-4 bg-[var(--warning)] text-[var(--warning)]">
+                <p className="text-[12px]">
+                  IA indisponible pour le moment: {aiReason}
+                </p>
+              </div>
+            )}
+
+            {configured && ai.available && (
+              <div className="flex items-center justify-between gap-4 rounded-2xl px-4 py-3" style={{ background: 'var(--bg-elevated)', border: '1px solid var(--border-subtle)' }}>
+                <div>
+                  <div className="text-[12.5px] font-semibold" style={{ color: 'var(--text-primary)' }}>Mémoriser les conversations (facultatif)</div>
+                  <div className="text-[11.5px] mt-0.5" style={{ color: 'var(--text-secondary)' }}>
+                    Stockées uniquement dans la base locale NEMESIS de votre profil. Effaçables à tout moment.
+                  </div>
+                </div>
+                <button
+                  onClick={(e: any) => { e.target.checked = !e.target.checked; setShowMemory(e.target.checked); }}
+                  className="btn btn-sm px-3 py-1 rounded text-[11px]"
+                >
+                  {showMemory ? 'Désactiver mémoire' : 'Activer mémoire'}
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+
+        <div
+          className="flex flex-wrap items-center justify-between gap-2 mt-6 pt-4"
+          style={{ borderTop: '1px solid var(--border-subtle)' }}
+        >
+          <button className="btn btn-ghost w-8 h-8 rounded-full flex items-center justify-center" onClick={() => void navigate('settings')}>
+            <X className="w-4 h-4" />
+          </button>
+          <button className="btn btn-primary w-8 h-8 rounded-full flex items-center justify-center" onClick={() => void navigate('dashboard')}>
+            <CheckCircle2 className="w-4 h-4" />
+          </button>
+        </div>
+      </div>
+    </div>
+  )
+}

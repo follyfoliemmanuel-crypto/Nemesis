@@ -12,6 +12,8 @@ export type PageId =
   | 'ai'
   | 'settings'
   | 'services'
+  | 'updates'
+  | 'updates-admin'
 
 /** Informations d'application exposées à NEMESIS USER (assainies par le pont). */
 export interface AppInfo {

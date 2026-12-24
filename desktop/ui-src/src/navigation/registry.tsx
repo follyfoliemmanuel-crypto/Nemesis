@@ -12,6 +12,7 @@ import {
   ShieldCheck,
   Wand2,
   Zap,
+  Rocket,
 } from 'lucide-react'
 import type { PageId } from '../types'
 import { DashboardPage } from '../pages/Dashboard'
@@ -37,7 +38,7 @@ export interface PageDefinition {
   showConfirmationBadge?: boolean
 }
 
-/** Registre des 11 sections de l'application Desktop. */
+/** Registre des 13 sections de l'application Desktop. */
 export const PAGES: PageDefinition[] = [
   {
     id: 'dashboard',

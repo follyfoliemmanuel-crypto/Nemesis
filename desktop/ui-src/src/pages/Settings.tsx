@@ -3,6 +3,9 @@ import { useApp } from '../lib/app-context'
 import { usePickFolder } from '../lib/actions'
 import { formatDateTime } from '../lib/format'
 import type { ThemeMode } from '../types'
+import { UserRound, Save, Moon, Sun, FolderCog, FolderPlus, FolderOpen, X, RotateCcw, Info, SettingsIcon, HardDrive, ShieldAlert } from 'lucide-react'
+import { call } from '../lib/bridge'
+import { errMessage } from '../lib/app-context'
 import { Alert, Badge, Button, Card, CardTitle, Field, IconButton, SwitchRow } from '../components/ui'
 
 export function SettingsPage() {
@@ -169,11 +172,11 @@ export function SettingsPage() {
                     label: 'Clair',
                     icon: Sun,
                     desc: 'Fond lumineux et contrastes doux',
-                  }].map(({ mode, label, Icon, desc }) => (
+                  }].map(({ mode, label, icon, desc }) => (
                     <button
                       key={mode}
                       type="button"
-                      onClick={() => void changeTheme(mode)}
+                      onClick={() => void changeTheme(mode as ThemeMode)}
                       className="text-left rounded-2xl p-4"
                       style={{
                         background: cfg.theme === mode ? 'var(--accent-soft)' : 'var(--bg-elevated)',
@@ -182,7 +185,7 @@ export function SettingsPage() {
                       }}
                     >
                       <div className="flex items-center gap-2">
-                        <Icon size={17} style={{ color: cfg.theme === mode ? 'var(--accent)' : 'var(--text-secondary)' }} />
+                        <Moon size={17} style={{ color: cfg.theme === mode ? 'var(--accent)' : 'var(--text-secondary)' }} />
                         <span className="text-[13.5px] font-semibold" style={{ color: 'var(--text-primary)' }}>{label}</span>
                         {cfg.theme === mode && <Badge tone="violet">Actif</Badge>}
                       </div>

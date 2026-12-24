@@ -35,12 +35,7 @@ export function UpdateBadge() {
 
         if (latest && isVersionGreater(latest, current)) {
           setHasUpdate(true)
-          notify({
-            type: "success",
-            title: "Nouvelle version disponible",
-            message: `Version ${latest} est disponible.`,
-            duration: 10000,
-          })
+          notify('success', `Version ${latest} est disponible.`)
         } else {
           setHasUpdate(false)
         }
@@ -63,7 +58,6 @@ export function UpdateBadge() {
     <Badge
       tone={hasUpdate === true ? "success" : hasUpdate === false ? "neutral" : "info"}
       className="update-badge"
-      title={hasUpdate === true ? "Mise à jour disponible" : hasUpdate === false ? "À jour" : "Vérification en cours"}
     >
       {hasUpdate === true && (
         <span className="update-badge-dot" />

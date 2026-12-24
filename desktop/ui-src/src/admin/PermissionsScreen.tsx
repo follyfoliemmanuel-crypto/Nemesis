@@ -1,34 +1,20 @@
 import { useEffect, useState } from 'react'
 import { useAdmin } from './context'
-import { Alert, Badge, Button, Card, Container, Header, Main, Section, Spinner, Table } from './ui'
 import { useLocation, useNavigate } from 'react-router-dom'
-
-const MODE_NAMES = { allowed: 'autorisée', confirm: 'confirmation demandée', denied: 'interdite' }
+import { errMessage } from './context'
 
 export function PermissionsScreen({ run, refreshSession }: { run: any; refreshSession: any }) {
-  [ceilings, setCeilings] = useState<Record<string, string>>({})
-  [capabilities, setCapabilities] = useState<Array<{id: string, label: string, description: string, default: string, locked: boolean}>>([])
-  [loading, setLoading] = useState(true)
+  const { notify } = useAdmin()
+  const navigate = useNavigate()
+
+  const [capabilities, setCapabilities] = useState<{ id: string; label: string; description: string; default: string; locked: boolean }[]>([])
+  const [loading, setLoading] = useState(true)
 
   useEffect(() => {
     async function load() {
       try {
-        const [ceilingsResult, capsResult] = await Promise.all([
-          run('get_ceilings'),
-          run('get_ceilings'), // get_ceilings returns both ceilings and capabilities
-        ])
-        if (ceilingsResult.ok) setCeilings(ceilingsResult.ceilings || {})
-        if (capsResult.ok) {
-          const meta: any = {}
-          // CAPABILITIES would need to be imported from the core, let's use a simplified approach
-          setCapabilities((ceilingsResult.capabilities || []).map((c: any) => ({
-            id: c.id,
-            label: c.label,
-            description: c.description,
-            default: MODE_NAMES[c.default] || String(c.default),
-            locked: c.locked,
-          })))
-        }
+        const result = await run('list_permissions')
+        if (result.ok) setCapabilities(result.capabilities || [])
       } catch (e: any) {
         notify('error', errMessage(e))
       } finally {
@@ -36,67 +22,50 @@ export function PermissionsScreen({ run, refreshSession }: { run: any; refreshSe
       }
     }
     load()
-    const id = setInterval(load, 30000)
+    const id = setInterval(load, 15000)
     return () => clearInterval(id)
   }, [run])
 
-  if (loading) return <Spinner label="Chargement des permissions" />
+  if (loading) return <div className="p-4 text-center">Chargement des permissions...</div>
 
   return (
-    <Container>
-      <Header>
-        <h2>Permissions & plafonds</h2>
-      </Header>
-
-      <Section>
-        <p>Plafonds globaux (ceiling) :</p>
-        <Table>
+    <div className="bg-[var(--bg-elevated)] rounded-lg p-6">
+      <h2 className="text-xl font-bold mb-4">Permissions</h2>
+      <div className="overflow-x-auto">
+        <table className="min-w-full">
           <thead>
-            <tr>
-              <th>Capacité</th>
-              <th>Niveau global</th>
-              <th>Verrouillé</th>
+            <tr className="border-b border-[var(--border-subtle)]">
+              <th className="p-3 text-left text-xs font-medium text-[var(--text-muted)]">ID</th>
+              <th className="p-3 text-left text-xs font-medium text-[var(--text-muted)]">Libellé</th>
+              <th className="p-3 text-left text-xs font-medium text-[var(--text-muted)]">Description</th>
+              <th className="p-3 text-left text-xs font-medium text-[var(--text-muted)]">Valeur par défaut</th>
+              <th className="p-3 text-left text-xs font-medium text-[var(--text-muted)]">Verrouillé</th>
             </tr>
           </thead>
           <tbody>
-            {Object.entries(ceilings).map(([cap, mode]) => (
-              <tr key={cap}>
-                <td>{cap}</td>
-                <td>{MODE_NAMES[mode] || mode}</td>
-                <td>{mode === 'denied' ? 'Oui' : 'Non'}</td>
+            {capabilities.map((c: any) => (
+              <tr key={c.id} className="border-b border-[var(--border-subtle)] hover:bg-[var(--bg-surface)]">
+                <td className="p-3">{c.id}</td>
+                <td className="p-3">{c.label}</td>
+                <td className="p-3">{c.description || '—'}</td>
+                <td className="p-3">{c.default || '—'}</td>
+                <td className="p-3">
+                  {c.locked ? (
+                    <span className="inline-flex items-center gap-2 rounded bg-[var(--error)] px-2.5 py-0.5 text-sm">
+                      <span className="material-symbols-outlocked">error</span>
+                      Oui
+                    </span>
+                  ) : (
+                    <span className="inline-flex items-center gap-2 rounded bg-[var(--success)] px-2.5 py-0.5 text-sm">
+                      <span className="material-symbols-outlined">check_circle</span>
+                      Non
+                    </span>
+                  )}</td>
               </tr>
             ))}
           </tbody>
-        </Table>
-      </Section>
-
-      <Section>
-        <p>Capabilités disponibles :</p>
-        {capabilities.length > 0 ? (
-          <Table>
-            <thead>
-              <tr>
-                <th>ID</th>
-                <th>Libellé</th>
-                <th>Par défaut</th>
-                <th>Verrouillé</th>
-              </tr>
-            </thead>
-            <tbody>
-              {capabilities.map((c: any) => (
-                <tr key={c.id}>
-                  <td>{c.id}</td>
-                  <td>{c.label}</td>
-                  <td>{c.default}</td>
-                  <td>{String(c.locked)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </Table>
-        ) : (
-          <p>Aucune capacité chargée.</p>
-        )}
-      </Section>
-    </Container>
+        </table>
+      </div>
+    </div>
   )
 }

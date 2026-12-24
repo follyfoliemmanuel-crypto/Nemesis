@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useAdmin } from './context'
-import { Badge, Button, Card, StatCard, Spinner } from './ui'
+import { Badge, Button, Card, StatCard, Spinner } from '../components/ui'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { errMessage } from './context'
 

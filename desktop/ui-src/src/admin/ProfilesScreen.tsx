@@ -1,12 +1,14 @@
 import { useEffect, useState } from 'react'
 import { useAdmin } from './context'
-import { Alert, Badge, Button, Card, Container, Header, Main, Section, Spinner, Table } from './ui'
 import { useLocation, useNavigate } from 'react-router-dom'
+import { errMessage } from './context'
 
 export function ProfilesScreen({ run, refreshSession }: { run: any; refreshSession: any }) {
-  [profiles, setProfiles] = useState<any[]>([])
-  const [loading, setLoading] = useState(true)
+  const { notify } = useAdmin()
   const navigate = useNavigate()
+
+  const [profiles, setProfiles] = useState<any[]>([])
+  const [loading, setLoading] = useState(true)
 
   useEffect(() => {
     async function load() {
@@ -20,46 +22,46 @@ export function ProfilesScreen({ run, refreshSession }: { run: any; refreshSessi
       }
     }
     load()
-    const id = setInterval(load, 30000)
+    const id = setInterval(load, 15000)
     return () => clearInterval(id)
   }, [run])
 
-  if (loading) return <Spinner label="Chargement des profils" />
+  if (loading) return <div className="p-4 text-center">Chargement des profils...</div>
 
   return (
-    <Container>
-      <Header>
-        <h2>Profils locaux</h2>
-      </Header>
-
-      <Section>
-        {profiles.length === 0 ? (
-          <p>Aucun profil local créé.</p>
-        ) : (
-          <Table>
-            <thead>
-              <tr>
-                <th>ID</th>
-                <th>Nom</th>
-                <th>Par défaut</th>
-                <th>Base de données</th>
-                <th>Taille</th>
+    <div className="bg-[var(--bg-elevated)] rounded-lg p-6">
+      <h2 className="text-xl font-bold mb-4">Profils</h2>
+      <div className="overflow-x-auto">
+        <table className="min-w-full">
+          <thead>
+            <tr className="border-b border-[var(--border-subtle)]">
+              <th className="p-3 text-left text-xs font-medium text-[var(--text-muted)]">Nom</th>
+              <th className="p-3 text-left text-xs font-medium text-[var(--text-muted)]">Droits</th>
+              <th className="p-3 text-left text-xs font-medium text-[var(--text-muted)]">Actif</th>
+            </tr>
+          </thead>
+          <tbody>
+            {profiles.map((p: any) => (
+              <tr key={p.id} className="border-b border-[var(--border-subtle)] hover:bg-[var(--bg-surface)]">
+                <td className="p-3">{p.name}</td>
+                <td className="p-3">{p.permissions || '—'}</td>
+                <td className="p-3">
+                  {p.active ? (
+                    <span className="inline-flex items-center gap-2 rounded bg-[var(--success)] px-2.5 py-0.5 text-sm">
+                      <span className="material-symbols-outlined">check_circle</span>
+                      Actif
+                    </span>
+                  ) : (
+                    <span className="inline-flex items-center gap-2 rounded bg-[var(--error)] px-2.5 py-0.5 text-sm">
+                      <span className="material-symbols-outlined">error</span>
+                      Inactif
+                    </span>
+                  )}</td>
               </tr>
-            </thead>
-            <tbody>
-              {profiles.map((p: any) => (
-                <tr key={p.id}>
-                  <td>{p.id}</td>
-                  <td>{p.display_name || p.id}</td>
-                  <td>{String(p.default)}</td>
-                  <td>{String(p.db_exists)}</td>
-                  <td>{p.db_size_bytes > 0 ? (p.db_size_bytes / 1024).toFixed(1) + ' Ko' : '—'}</td>
-                </tr>
-              ))}
-            </tbody>
-          </Table>
-        )}
-      </Section>
-    </Container>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
   )
 }

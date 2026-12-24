@@ -1,12 +1,14 @@
 import { useEffect, useState } from 'react'
 import { useAdmin } from './context'
-import { Alert, Badge, Button, Card, Container, Header, Main, Section, Spinner, Table } from './ui'
 import { useLocation, useNavigate } from 'react-router-dom'
+import { errMessage } from './context'
 
 export function ModulesScreen({ run, refreshSession }: { run: any; refreshSession: any }) {
-  [modules, setModules] = useState<any[]>([])
-  [loading, setLoading] = useState(true)
+  const { notify } = useAdmin()
   const navigate = useNavigate()
+
+  const [modules, setModules] = useState<any[]>([])
+  const [loading, setLoading] = useState(true)
 
   useEffect(() => {
     async function load() {
@@ -20,54 +22,46 @@ export function ModulesScreen({ run, refreshSession }: { run: any; refreshSessio
       }
     }
     load()
-    const id = setInterval(load, 30000)
+    const id = setInterval(load, 15000)
     return () => clearInterval(id)
   }, [run])
 
-  if (loading) return <Spinner label="Chargement des modules" />
+  if (loading) return <div className="p-4 text-center">Chargement des modules...</div>
 
   return (
-    <Container>
-      <Header>
-        <h2>Modules</h2>
-      </Header>
-
-      <Section>
-        <p>Note : L'application effective des modules au CORE est prévue au Lot 5.</p>
-        {modules.length === 0 ? (
-          <p>Aucun module chargé.</p>
-        ) : (
-          <Table>
-            <thead>
-              <tr>
-                <th>ID</th>
-                <th>Nom</th>
-                <th>Description</th>
-                <th>Status</th>
-                <th>Enabled</th>
-                <th>Applied</th>
+    <div className="bg-[var(--bg-elevated)] rounded-lg p-6">
+      <h2 className="text-xl font-bold mb-4">Modules</h2>
+      <div className="overflow-x-auto">
+        <table className="min-w-full">
+          <thead>
+            <tr className="border-b border-[var(--border-subtle)]">
+              <th className="p-3 text-left text-xs font-medium text-[var(--text-muted)]">Nom</th>
+              <th className="p-3 text-left text-xs font-medium text-[var(--text-muted)]">Version</th>
+              <th className="p-3 text-left text-xs font-medium text-[var(--text-muted)]">Actif</th>
+            </tr>
+          </thead>
+          <tbody>
+            {modules.map((m: any) => (
+              <tr key={m.id} className="border-b border-[var(--border-subtle)] hover:bg-[var(--bg-surface)]">
+                <td className="p-3">{m.name}</td>
+                <td className="p-3">{m.version || '—'}</td>
+                <td className="p-3">
+                  {m.active ? (
+                    <span className="inline-flex items-center gap-2 rounded bg-[var(--success)] px-2.5 py-0.5 text-sm">
+                      <span className="material-symbols-outlined">check_circle</span>
+                      Actif
+                    </span>
+                  ) : (
+                    <span className="inline-flex items-center gap-2 rounded bg-[var(--error)] px-2.5 py-0.5 text-sm">
+                      <span className="material-symbols-outlined">error</span>
+                      Inactif
+                    </span>
+                  )}</td>
               </tr>
-            </thead>
-            <tbody>
-              {modules.map((m: any) => (
-                <tr key={m.id}>
-                  <td>{m.id}</td>
-                  <td>{m.name}</td>
-                  <td>{m.description || '—'}</td>
-                  <td>{m.status || '—'}</td>
-                  <td>{String(m.enabled)}</td>
-                  <td>{String(m.applied)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </Table>
-        )}
-      </Section>
-
-      <Section>
-        <Button variant="primary" onClick={() => navigate('/flags')}>Drapeaux</Button>
-        <Button variant="primary" onClick={() => navigate('/extensions')}>Extensions</Button>
-      </Section>
-    </Container>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
   )
 }

@@ -1,12 +1,14 @@
 import { useEffect, useState } from 'react'
 import { useAdmin } from './context'
-import { Alert, Badge, Button, Card, Container, Header, Main, Section, Spinner, Table } from './ui'
 import { useLocation, useNavigate } from 'react-router-dom'
+import { errMessage } from './context'
 
 export function FlagsScreen({ run, refreshSession }: { run: any; refreshSession: any }) {
-  [flags, setFlags] = useState<Record<string, boolean>>({})
-  [loading, setLoading] = useState(true)
+  const { notify } = useAdmin()
   const navigate = useNavigate()
+
+  const [flags, setFlags] = useState<Record<string, boolean>>({})
+  const [loading, setLoading] = useState(true)
 
   useEffect(() => {
     async function load() {
@@ -20,49 +22,45 @@ export function FlagsScreen({ run, refreshSession }: { run: any; refreshSession:
       }
     }
     load()
-    const id = setInterval(load, 30000)
+    const id = setInterval(load, 15000)
     return () => clearInterval(id)
   }, [run])
 
-  if (loading) return <Spinner label="Chargement des drapeaux" />
+  if (loading) return <div className="p-4 text-center">Chargement des drapeaux...</div>
 
   return (
-    <Container>
-      <Header>
-        <h2>Drapeaux de fonctionnalités</h2>
-      </Header>
-
-      <Section>
-        <p>Les drapeaux permettent d'activer/désactiver des fonctionnalités expérimentales.</p>
-        {Object.keys(flags).length === 0 ? (
-          <p>Aucun drapeau chargé.</p>
-        ) : (
-          <Table>
-            <thead>
-              <tr>
-                <th>Drapeau</th>
-                <th>Activé</th>
+    <div className="bg-[var(--bg-elevated)] rounded-lg p-6">
+      <h2 className="text-xl font-bold mb-4">Drapeaux</h2>
+      <div className="overflow-x-auto">
+        <table className="min-w-full">
+          <thead>
+            <tr className="border-b border-[var(--border-subtle)]">
+              <th className="p-3 text-left text-xs font-medium text-[var(--text-muted)]">Nom</th>
+              <th className="p-3 text-left text-xs font-medium text-[var(--text-muted)]">Activé</th>
+            </tr>
+          </thead>
+          <tbody>
+            {Object.entries(flags).map(([key, enabled]) => (
+              <tr key={key} className="border-b border-[var(--border-subtle)] hover:bg-[var(--bg-surface)]">
+                <td className="p-3">{key}</td>
+                <td className="p-3">
+                  {enabled ? (
+                    <span className="inline-flex items-center gap-2 rounded bg-[var(--success)] px-2.5 py-0.5 text-sm">
+                      <span className="material-symbols-outlined">check_circle</span>
+                      Oui
+                    </span>
+                  ) : (
+                    <span className="inline-flex items-center gap-2 rounded bg-[var(--error)] px-2.5 py-0.5 text-sm">
+                      <span className="material-symbols-outlined">error</span>
+                      Non
+                    </span>
+                  )}
+                </td>
               </tr>
-            </thead>
-            <tbody>
-              {Object.entries(flags).map(([name, enabled]) => (
-                <tr key={name}>
-                  <td>{name}</td>
-                  <td>
-                    <Button
-                      variant={enabled ? 'secondary' : 'ghost'}
-                      size="sm"
-                      onClick={() => run('set_flag', name, !enabled)}
-                    >
-                      {enabled ? 'Désactiver' : 'Activer'}
-                    </Button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </Table>
-        )}
-      </Section>
-    </Container>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
   )
 }

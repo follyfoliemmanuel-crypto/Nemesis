@@ -1,0 +1,30 @@
+src/components/Onboarding.tsx(249,25): error TS1005: '}' expected.
+src/components/Onboarding.tsx(249,33): error TS1381: Unexpected token. Did you mean `{'}'}` or `&rbrace;`?
+src/components/Onboarding.tsx(400,71): error TS1003: Identifier expected.
+src/components/Onboarding.tsx(401,24): error TS1005: ',' expected.
+src/components/Onboarding.tsx(402,19): error TS1005: ')' expected.
+src/components/Onboarding.tsx(402,21): error TS17002: Expected corresponding JSX closing tag for 'div'.
+src/components/Onboarding.tsx(408,18): error TS1381: Unexpected token. Did you mean `{'}'}` or `&rbrace;`?
+src/components/Onboarding.tsx(426,13): error TS1005: ')' expected.
+src/components/Onboarding.tsx(427,12): error TS1381: Unexpected token. Did you mean `{'}'}` or `&rbrace;`?
+src/components/Onboarding.tsx(449,302): error TS1136: Property assignment expected.
+src/components/Onboarding.tsx(449,305): error TS1005: '}' expected.
+src/components/Onboarding.tsx(449,306): error TS1382: Unexpected token. Did you mean `{'>'}` or `&gt;`?
+src/components/Onboarding.tsx(449,326): error TS1381: Unexpected token. Did you mean `{'}'}` or `&rbrace;`?
+src/components/Onboarding.tsx(449,327): error TS1381: Unexpected token. Did you mean `{'}'}` or `&rbrace;`?
+src/components/Onboarding.tsx(449,328): error TS1382: Unexpected token. Did you mean `{'>'}` or `&gt;`?
+src/components/Onboarding.tsx(449,337): error TS17002: Expected corresponding JSX closing tag for 'div'.
+src/components/Onboarding.tsx(450,304): error TS1136: Property assignment expected.
+src/components/Onboarding.tsx(450,307): error TS1005: '}' expected.
+src/components/Onboarding.tsx(450,308): error TS1382: Unexpected token. Did you mean `{'>'}` or `&gt;`?
+src/components/Onboarding.tsx(450,329): error TS1381: Unexpected token. Did you mean `{'}'}` or `&rbrace;`?
+src/components/Onboarding.tsx(450,330): error TS1381: Unexpected token. Did you mean `{'}'}` or `&rbrace;`?
+src/components/Onboarding.tsx(450,331): error TS1382: Unexpected token. Did you mean `{'>'}` or `&gt;`?
+src/components/Onboarding.tsx(450,339): error TS17002: Expected corresponding JSX closing tag for 'div'.
+src/components/Onboarding.tsx(452,15): error TS1005: ')' expected.
+src/components/Onboarding.tsx(512,11): error TS2657: JSX expressions must have one parent element.
+src/components/Onboarding.tsx(519,9): error TS1128: Declaration or statement expected.
+src/components/Onboarding.tsx(524,7): error TS1128: Declaration or statement expected.
+src/components/Onboarding.tsx(525,5): error TS1109: Expression expected.
+src/components/Onboarding.tsx(526,3): error TS1109: Expression expected.
+src/components/Onboarding.tsx(527,1): error TS1128: Declaration or statement expected.

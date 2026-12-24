@@ -1,22 +1,17 @@
 import { useEffect, useState } from 'react'
-import { useApp } from '../lib/app-context'
-import { Badge, Button, Card, Spinner } from '../components/ui'
+import { useApp, errMessage } from '../lib/app-context'
 import { useLocation, useNavigate } from 'react-router-dom'
 
 export function ActivityPage() {
-  const { boot, refresh } = useApp()
+  const { boot, notify, navigate } = useApp()
   const [activities, setActivities] = useState<any[]>([])
   const [loading, setLoading] = useState(true)
-  const navigate = useNavigate()
 
   useEffect(() => {
     async function load() {
       try {
-        // Utilisez la méthode list_activity depuis le pont
-        const result = await boot.services_status // placeholder - utilisez list_activity du pont
-        setActivities(result?.dashboard?.total_events !== undefined ? [] : [])
-        // Note: utilisation du dashboard.events existant
-        setActivities(boot.dashboard.events?.slice(0, 20) || [])
+        const recentActivity = boot.dashboard.recent_activity
+        if (recentActivity) setActivities(recentActivity.slice(0, 20))
       } catch (e: any) {
         notify('error', errMessage(e))
       } finally {
@@ -28,7 +23,7 @@ export function ActivityPage() {
     return () => clearInterval(id)
   }, [])
 
-  if (loading) return <Spinner label="Chargement de l'historique" />
+  if (loading) return <div className="p-4 text-center">Chargement de l'historique...</div>
 
   return (
     <div className="p-6 bg-[var(--bg-elevated)] rounded-lg">
@@ -65,8 +60,8 @@ export function ActivityPage() {
       )}
 
       <div className="mt-6 flex gap-2">
-        <Button variant="secondary" onClick={() => void refresh()}>Actualiser</Button>
-        <Button variant="ghost" onClick={() => void navigate('dashboard')}>Retour au tableau de bord</Button>
+        <button className="btn btn-secondary" onClick={() => void navigate('dashboard')}>Actualiser</button>
+        <button className="btn ghost" onClick={() => void navigate('dashboard')}>Retour au tableau de bord</button>
       </div>
     </div>
   )

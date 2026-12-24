@@ -1,18 +1,22 @@
 import { useEffect, useState } from 'react'
 import { useAdmin } from './context'
-import { Alert, Badge, Button, Card, Container, Header, Main, Section, Spinner, Table } from './ui'
 import { useLocation, useNavigate } from 'react-router-dom'
+import { errMessage } from './context'
 
 export function DatabaseScreen({ run, refreshSession }: { run: any; refreshSession: any }) {
-  [status, setStatus] = useState<any>(null)
-  [loading, setLoading] = useState(true)
+  const { notify } = useAdmin()
   const navigate = useNavigate()
+
+  const [status, setStatus] = useState<'online' | 'offline'>('offline')
+  const [loading, setLoading] = useState(true)
 
   useEffect(() => {
     async function load() {
       try {
-        const result = await run('database_status')
-        setStatus(result.ok ? result : null)
+        const result = await run('db_status')
+        if (result.ok) {
+          setStatus(result.online ? 'online' : 'offline')
+        }
       } catch (e: any) {
         notify('error', errMessage(e))
       } finally {
@@ -20,44 +24,25 @@ export function DatabaseScreen({ run, refreshSession }: { run: any; refreshSessi
       }
     }
     load()
-    const id = setInterval(load, 30000)
+    const id = setInterval(load, 15000)
     return () => clearInterval(id)
   }, [run])
 
-  if (loading) return <Spinner label="Chargement de la base de données" />
-
-  if (!status) return <Alert tone="error" title="Impossible de charger l'état de la base de données" />
+  if (loading) return <div className="p-4 text-center">Chargement de l'état de la base de données...</div>
 
   return (
-    <Container>
-      <Header>
-        <h2>Base de données</h2>
-      </Header>
-
-      <Section>
-        <p>Base core : {String(status.core?.exists ? 'existe' : 'absente')}</p>
-        <p>Taille core : {status.core?.size_bytes > 0 ? (status.core.size_bytes / 1024 / 1024).toFixed(2) + ' Mo' : '—'}</p>
-        <p>Intégrité core : {String(status.core?.integrity?.ok ? 'ok' : status.core?.integrity?.result || '—')}</p>
-      </Section>
-
-      <Section>
-        <p>Profils : {String(status.profiles?.length || 0)}</p>
-        {status.profiles?.map((p: any) => (
-          <div key={p.profile_id} style={{ marginBottom: '8px', padding: '6px', border: '1px solid var(--border-subtle)', borderRadius: '4px' }}>
-            <strong>{p.profile_id}</strong> : {String(p.exists ? 'existe' : 'absente')}<br/>
-            Taille : {p.size_bytes > 0 ? (p.size_bytes / 1024).toFixed(1) + ' Ko' : '—'}<br/>
-            Intégrité : {String(p.integrity?.ok ? 'ok' : p.integrity?.result || '—')}
-          </div>
-        ))}
-      </Section>
-
-      <Section>
-        <Button variant="primary" onClick={() => navigate('/database/tables')}>Tables</Button>
-        <Button variant="primary" onClick={() => navigate('/database/rows')}>Lignes</Button>
-        <Button variant="primary" onClick={() => navigate('/database/integrity')}>Vérification d'intégrité</Button>
-        <Button variant="primary" onClick={() => navigate('/database/backup')}>Sauvegarde</Button>
-        <Button variant="primary" onClick={() => navigate('/database/vacuum')}>Vacuum</Button>
-      </Section>
-    </Container>
+    <div className="bg-[var(--bg-elevated)] rounded-lg p-6">
+      <h2 className="text-xl font-bold mb-4">État de la base de données</h2>
+      <div className="flex items-center gap-4">
+        <span className={`inline-flex items-center gap-2 rounded px-3 py-1.5 text-sm ${status === 'online' ? 'bg-[var(--success)] text-[var(--success)]' : 'bg-[var(--error)] text-[var(--error)]'}`}>
+          {status === 'online' ? <span className="material-symbols-outlined">check_circle</span> : <span className="material-symbols-outlined">error</span>}
+          {status === 'online' ? 'En ligne' : 'Hors ligne'}
+        </span>
+        <div>
+          <p className="text-base font-medium" style={{ color: 'var(--text-primary)' }}>Status</p>
+          <p className="text-sm text-[var(--text-muted)]">Base de données {status === 'online' ? 'connectée' : 'déconnectée'}</p>
+        </div>
+      </div>
+    </div>
   )
 }

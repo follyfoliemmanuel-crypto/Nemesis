@@ -1,12 +1,14 @@
 import { useEffect, useState } from 'react'
 import { useAdmin } from './context'
-import { Alert, Badge, Button, Card, Container, Header, Main, Section, Spinner, Table } from './ui'
 import { useLocation, useNavigate } from 'react-router-dom'
+import { errMessage } from './context'
 
 export function SecretsScreen({ run, refreshSession }: { run: any; refreshSession: any }) {
-  [secrets, setSecrets] = useState<any[]>([])
-  [loading, setLoading] = useState(true)
+  const { notify } = useAdmin()
   const navigate = useNavigate()
+
+  const [secrets, setSecrets] = useState<any[]>([])
+  const [loading, setLoading] = useState(true)
 
   useEffect(() => {
     async function load() {
@@ -20,48 +22,35 @@ export function SecretsScreen({ run, refreshSession }: { run: any; refreshSessio
       }
     }
     load()
-    const id = setInterval(load, 30000)
+    const id = setInterval(load, 15000)
     return () => clearInterval(id)
   }, [run])
 
-  if (loading) return <Spinner label="Chargement des secrets" />
+  if (loading) return <div className="p-4 text-center">Chargement des secrets...</div>
 
   return (
-    <Container>
-      <Header>
-        <h2>Secrets (écriture seule)</h2>
-      </Header>
-
-      <Section>
-        <p className="hint">Les valeurs de secret ne sont jamais affichées. Seules les noms et catégories sont visibles.</p>
-        {secrets.length === 0 ? (
-          <p>Aucun secret enregistré.</p>
-        ) : (
-          <Table>
-            <thead>
-              <tr>
-                <th>Nom</th>
-                <th>Catégorie</th>
-                <th>Valeur</th>
+    <div className="bg-[var(--bg-elevated)] rounded-lg p-6">
+      <h2 className="text-xl font-bold mb-4">Secrets</h2>
+      <div className="overflow-x-auto">
+        <table className="min-w-full">
+          <thead>
+            <tr className="border-b border-[var(--border-subtle)]">
+              <th className="p-3 text-left text-xs font-medium text-[var(--text-muted)]">Nom</th>
+              <th className="p-3 text-left text-xs font-medium text-[var(--text-muted)]">Valeur</th>
+              <th className="p-3 text-left text-xs font-medium text-[var(--text-muted)]">Type</th>
+            </tr>
+          </thead>
+          <tbody>
+            {secrets.map((s: any) => (
+              <tr key={s.id} className="border-b border-[var(--border-subtle)] hover:bg-[var(--bg-surface)]">
+                <td className="p-3">{s.name}</td>
+                <td className="p-3">{s.value || '—'}</td>
+                <td className="p-3">{s.type || '—'}</td>
               </tr>
-            </thead>
-            <tbody>
-              {secrets.map((s: any) => (
-                <tr key={s.name}>
-                  <td>{s.name}</td>
-                  <td>{s.category}</td>
-                  <td>{String(s.has_value)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </Table>
-        )}
-      </Section>
-
-      <Section>
-        <p><strong>Préfixes réservés (gérés par des modules dédiés) :</strong> {result?.reserved_prefixes?.join(', ') || '—'}</p>
-        <p><strong>Note :</strong> {result?.note || '—'}</p>
-      </Section>
-    </Container>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
   )
 }

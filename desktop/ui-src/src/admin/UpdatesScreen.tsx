@@ -1,54 +1,58 @@
 import { useEffect, useState } from 'react'
 import { useAdmin } from './context'
-import { Alert, Badge, Button, Card, Container, Header, Main, Section, Spinner } from './ui'
 import { useLocation, useNavigate } from 'react-router-dom'
+import { errMessage } from './context'
 
 export function UpdatesScreen({ run, refreshSession }: { run: any; refreshSession: any }) {
-  [status, setStatus] = useState<any>(null)
-  [loading, setLoading] = useState(true)
+  const { notify } = useAdmin()
   const navigate = useNavigate()
 
-  useEffect(() => {
-    async function load() {
-      try {
-        const result = await run('updates_status')
-        setStatus(result.ok ? result : null)
-      } catch (e: any) {
-        notify('error', errMessage(e))
-      } finally {
-        setLoading(false)
+  const [status, setStatus] = useState<'online' | 'offline'>('offline')
+  const [loading, setLoading] = useState(true)
+  const [currentVersion, setCurrentVersion] = useState<string>('')
+  const [latestVersion, setLatestVersion] = useState<string>('')
+
+  const load = async () => {
+    try {
+      const result = await run('updates_check')
+      if (result.ok) {
+        setStatus(result.online ? 'online' : 'offline')
+        if (result.current_version) setCurrentVersion(result.current_version)
+        if (result.latest_version) setLatestVersion(result.latest_version)
       }
+    } catch (e: any) {
+      notify('error', errMessage(e))
+    } finally {
+      setLoading(false)
     }
+  }
+
+  useEffect(() => {
     load()
-    const id = setInterval(load, 60000)
+    const id = setInterval(load, 15000)
     return () => clearInterval(id)
-  }, [run])
+  }, [])
 
-  if (loading) return <Spinner label="Chargement des mises à jour" />
-
-  if (!status) return <Alert tone="error" title="Impossible de charger l'état des mises à jour" />
+  if (loading) return <div className="p-4 text-center">Vérification des mises à jour...</div>
 
   return (
-    <Container>
-      <Header>
-        <h2>Mises à jour</h2>
-      </Header>
-
-      <Section>
-        <p>Version actuelle : {status.current_version}</p>
-        <p>Vérifications : {String(status.check_updates)}</p>
-        <p>Dépôt : {status.update_repo || '—'}</p>
-      </Section>
-
-      {status.latest && (
-        <Section>
-          <p>Dernière version : {status.latest.latest_version || '—'}</p>
-          <p>{status.latest.notes || '—'}</p>
-          {status.latest.update_available && (
-            <Button variant="primary" onClick={() => navigate('/download')}>Télécharger la mise à jour</Button>
-          )}
-        </Section>
-      )}
-    </Container>
+    <div className="bg-[var(--bg-elevated)] rounded-lg p-6">
+      <h2 className="text-xl font-bold mb-4">Mises à jour</h2>
+      <div className="flex items-center gap-4 mb-4">
+        <span className={`inline-flex items-center gap-2 rounded px-3 py-1.5 text-sm ${status === 'online' ? 'bg-[var(--success)] text-[var(--success)]' : 'bg-[var(--error)] text-[var(--error)]'}`}>
+          {status === 'online' ? <span className="material-symbols-outlined">check_circle</span> : <span className="material-symbols-outlined">error</span>}
+          {status === 'online' ? 'En ligne' : 'Hors ligne'}
+        </span>
+        <div>
+          <p className="text-base font-medium" style={{ color: 'var(--text-primary)' }}>Version actuelle</p>
+          <p className="text-sm text-[var(--text-muted)]">{currentVersion || '—'}</p>
+        </div>
+        <div>
+          <p className="text-base font-medium" style={{ color: 'var(--text-primary)' }}>Version disponible</p>
+          <p className="text-sm text-[var(--text-muted)]">{latestVersion || '—'}</p>
+        </div>
+      </div>
+      <button className="btn btn-primary" onClick={load}>Vérifier les mises à jour</button>
+    </div>
   )
 }

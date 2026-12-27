@@ -66,11 +66,11 @@ french.LaunchApp=Lancer {#MyAppName}
 english.LaunchApp=Launch {#MyAppName}
 french.AutoStart=Démarrer {#MyAppName} automatiquement à l'ouverture de session
 english.AutoStart=Start {#MyAppName} automatically when signing in
-french.AutoStartHint=Facultatif — démarre NEMESIS à l'ouverture de votre session Windows (sans droits administrateur). Désactivable à tout moment.
+french.AutoStartHint=Facultatif — démarre NEMESIS à l'ouverture de ta session Windows (sans droits administrateur). Désactivable à tout moment.
 english.AutoStartHint=Optional — starts NEMESIS when you sign in to Windows (no administrator rights required). Can be disabled at any time.
 french.DesktopIcon=Créer un raccourci sur le Bureau
 english.DesktopIcon=Create a desktop shortcut
-french.UserDataNote=Vos données locales (%LOCALAPPDATA%\NEMESIS) ne sont pas supprimées lors de la désinstallation.
+french.UserDataNote=Tes données locales (%LOCALAPPDATA%\NEMESIS) ne sont pas supprimées lors de la désinstallation.
 english.UserDataNote=Your local data (%LOCALAPPDATA%\NEMESIS) is not removed during uninstallation.
 
 [Tasks]
@@ -109,4 +109,4 @@ end;
 Type: files; Name: "{app}\*.log"
 
 [Messages]
-french.FinishedLabel={#MyAppName} est installé sur votre ordinateur.%n%nVos fichiers, règles et journaux restent stockés localement dans %LOCALAPPDATA%\NEMESIS. Aucun compte ni serveur n'est nécessaire.%n%nCliquez sur Terminer pour lancer {#MyAppName}.
+french.FinishedLabel={#MyAppName} est installé sur ton ordinateur.%n%nTes fichiers, règles et journaux restent stockés localement dans %LOCALAPPDATA%\NEMESIS. Aucun compte ni serveur n'est nécessaire.%n%nClique sur Terminer pour lancer {#MyAppName}.

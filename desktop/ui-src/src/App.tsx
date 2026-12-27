@@ -92,12 +92,12 @@ function BridgeProblem({ phase, error, onRetry }: { phase: Phase; error: string 
               </li>
               <li className="flex gap-2">
                 <span className="font-mono-code text-[11px] px-1.5 py-0.5 rounded" style={{ background: 'var(--bg-elevated)', color: 'var(--accent)' }}>2</span>
-                <span>Ou lancez l'installateur Windows NEMESIS et ouvrez l'application depuis le raccourci.</span>
+                <span>Ou lance l'installateur Windows NEMESIS et ouvre l'application depuis le raccourci.</span>
               </li>
               <li className="flex gap-2">
                 <span className="font-mono-code text-[11px] px-1.5 py-0.5 rounded" style={{ background: 'var(--bg-elevated)', color: 'var(--accent)' }}>3</span>
                 <span>
-                  En développement UI uniquement : définissez <span className="font-mono-code text-[11.5px]">NEMESIS_UI_DEV_URL</span> puis lancez{' '}
+                  En développement UI uniquement : définis <span className="font-mono-code text-[11.5px]">NEMESIS_UI_DEV_URL</span> puis lance{' '}
                   <span className="font-mono-code text-[11.5px]">python -m nemesis</span> pour que le pont soit injecté.
                 </span>
               </li>

@@ -56,6 +56,8 @@ MODULES_REGISTRY: List[Dict[str, str]] = [
     {"id": "security_manager", "name": "Permission & Security Manager", "status": "partiel", "description": "3 états, scopes, plafonds globaux, identité admin, sessions, audit ; révocation temporaire à compléter."},
 ]
 
+_UNAVAILABLE = "{} n'est pas encore disponible : ce réglage n'aurait aucun effet."
+
 _CORE_TABLE_WHITELIST: Dict[str, List[str]] = {
     "admin_owner": [
         "id", "username", "display_name", "totp_confirmed_at", "last_login_at", "created_at", "updated_at",
@@ -67,9 +69,6 @@ _CORE_TABLE_WHITELIST: Dict[str, List[str]] = {
 
 _SECRET_NAME_RE = re.compile(r"^[a-z][a-z0-9._-]{1,63}$")
 _RESERVED_SECRET_PREFIXES = ("identity.", "ai.key.")
-_FLAG_RE = re.compile(r"^[a-z][a-z0-9_.-]{1,63}$")
-_EXT_ID_RE = re.compile(r"^[a-z0-9][a-z0-9._-]{1,63}$")
-_VERSION_RE = re.compile(r"^\d+\.\d+\.\d+(?:[-+][A-Za-z0-9.]+)?$")
 _AGENT_ID_RE = re.compile(r"^[A-Za-z0-9._-]{1,64}$")
 _MAX_ERRORS = 40
 
@@ -125,6 +124,8 @@ def _validate_hub_url(raw: Any) -> str:
         raise ValueError("URL du hub invalide (http(s) attendu).")
     if parsed.username or parsed.password:
         raise ValueError("L'URL du hub ne doit pas contenir d'identifiants.")
+    if parsed.scheme == "http" and parsed.hostname not in ("localhost", "127.0.0.1"):
+        raise ValueError("L'adresse du hub doit commencer par https:// pour protéger ton jeton.")
     return clean
 
 
@@ -232,7 +233,7 @@ class AdminService:
         except OSError as exc:
             # Fichier de base encore ouvert (fenêtre USER active) : erreur claire, aucun secret exposé.
             raise profiles_mod.ProfileError(
-                "Impossible de supprimer le profil : des fichiers sont encore ouverts. Fermez la fenêtre USER associée."
+                "Impossible de supprimer le profil : des fichiers sont encore ouverts. Ferme la fenêtre USER associée."
             ) from exc
         self._audit(ctx, "admin.profile_deleted", target=clean, details={"profile_id": clean})
         return {"ok": True, "deleted": clean}
@@ -554,9 +555,9 @@ class AdminService:
                 raise ValueError("Consentement explicite requis pour activer le hub cloud.")
             if svc.get("cloud_enabled"):
                 if not str(svc.get("hub_url") or "").strip():
-                    raise ValueError("Renseignez l'URL du hub cloud avant de l'activer.")
+                    raise ValueError("Renseigne l'URL du hub cloud avant de l'activer.")
                 if not self.secrets.get("cloud.token") or not self.secrets.get("cloud.hmac_secret"):
-                    raise ValueError("Renseignez le jeton et le secret HMAC du hub (section Secrets) avant activation.")
+                    raise ValueError("Renseigne le jeton et le secret HMAC du hub (section Secrets) avant activation.")
 
         self.global_config.mutate(_mutate)
         self._audit(
@@ -620,36 +621,19 @@ class AdminService:
         return {"ok": True, "name": clean, "has_value": False}
 
     # ------------------------------------------------------------------ modules / drapeaux / extensions
+    # Lecture seule : aucun de ces réglages n'agit encore sur NEMESIS. Les commandes d'écriture
+    # refusent donc clairement au lieu d'enregistrer un choix sans effet.
     def list_modules(self, token: str) -> Dict[str, Any]:
         self.require(token, "admin.modules")
-        stored = self.global_config.load().get("modules") or {}
-        modules: List[Dict[str, Any]] = []
-        for meta in MODULES_REGISTRY:
-            entry = stored.get(meta["id"]) if isinstance(stored, dict) else None
-            enabled = bool(entry.get("enabled", True)) if isinstance(entry, dict) else True
-            modules.append({**meta, "enabled": enabled, "applied": False})
-        return {"ok": True, "modules": modules, "note": "L'application effective des modules au CORE est prévue au Lot 5."}
+        return {
+            "ok": True,
+            "modules": [{**meta, "applied": False} for meta in MODULES_REGISTRY],
+            "note": "Aucun module ne peut être activé ou coupé pour l'instant.",
+        }
 
     def set_module_enabled(self, token: str, module_id: str, enabled: bool) -> Dict[str, Any]:
-        ctx = self.require(token, "admin.modules")
-        clean = str(module_id or "").strip()
-        if clean not in {m["id"] for m in MODULES_REGISTRY}:
-            raise ValueError("Module inconnu.")
-        if not isinstance(enabled, bool):
-            raise ValueError("Le champ enabled doit être un booléen.")
-
-        def _mutate(cfg: Dict[str, Any]) -> None:
-            modules = cfg.setdefault("modules", {})
-            if not isinstance(modules, dict):
-                modules = {}
-                cfg["modules"] = modules
-            entry = modules.get(clean) if isinstance(modules.get(clean), dict) else {}
-            entry["enabled"] = enabled
-            modules[clean] = entry
-
-        self.global_config.mutate(_mutate)
-        self._audit(ctx, "admin.module_state_changed", target=clean, details={"module": clean, "enabled": enabled})
-        return self.list_modules(token)
+        self.require(token, "admin.modules")
+        raise ValueError(_UNAVAILABLE.format("Activer ou couper un module"))
 
     def list_flags(self, token: str) -> Dict[str, Any]:
         self.require(token, "admin.flags")
@@ -658,25 +642,8 @@ class AdminService:
         return {"ok": True, "flags": flags}
 
     def set_flag(self, token: str, name: str, enabled: bool) -> Dict[str, Any]:
-        ctx = self.require(token, "admin.flags")
-        clean = str(name or "").strip()
-        if not _FLAG_RE.match(clean):
-            raise ValueError("Nom de drapeau invalide (minuscules, chiffres, . _ -, 2 à 64 caractères).")
-        if clean.startswith("admin."):
-            raise ValueError("Préfixe réservé.")
-        if not isinstance(enabled, bool):
-            raise ValueError("Le champ enabled doit être un booléen.")
-
-        def _mutate(cfg: Dict[str, Any]) -> None:
-            flags = cfg.setdefault("feature_flags", {})
-            if not isinstance(flags, dict):
-                flags = {}
-                cfg["feature_flags"] = flags
-            flags[clean] = enabled
-
-        self.global_config.mutate(_mutate)
-        self._audit(ctx, "admin.flag_changed", target=clean, details={"flag": clean, "enabled": enabled})
-        return self.list_flags(token)
+        self.require(token, "admin.flags")
+        raise ValueError(_UNAVAILABLE.format("Changer un drapeau"))
 
     def list_extensions(self, token: str) -> Dict[str, Any]:
         self.require(token, "admin.extensions")
@@ -685,65 +652,12 @@ class AdminService:
         return {"ok": True, "extensions": extensions}
 
     def save_extension(self, token: str, data: Dict[str, Any]) -> Dict[str, Any]:
-        ctx = self.require(token, "admin.extensions")
-        if not isinstance(data, dict):
-            raise ValueError("Manifeste d'extension invalide.")
-        allowed = {"id", "name", "version", "description", "enabled", "permissions"}
-        unknown = sorted(set(data.keys()) - allowed)
-        if unknown:
-            raise ValueError(f"Champ inconnu : {', '.join(str(k) for k in unknown[:5])}")
-        ext_id = str(data.get("id") or "").strip()
-        if not _EXT_ID_RE.match(ext_id):
-            raise ValueError("Identifiant d'extension invalide.")
-        name = str(data.get("name") or "").strip()[:80]
-        if not name:
-            raise ValueError("Nom d'extension requis.")
-        version = str(data.get("version") or "0.1.0").strip()
-        if not _VERSION_RE.match(version):
-            raise ValueError("Version invalide (format x.y.z).")
-        description = str(data.get("description") or "").strip()[:300]
-        enabled = data.get("enabled", False)
-        if not isinstance(enabled, bool):
-            raise ValueError("Le champ enabled doit être un booléen.")
-        raw_perms = data.get("permissions") or []
-        if not isinstance(raw_perms, list) or any(not isinstance(p, str) or p not in CAPABILITIES for p in raw_perms):
-            raise ValueError("Permissions d'extension invalides.")
-        permissions = [p for p in dict.fromkeys(raw_perms) if p not in LOCKED_CAPABILITIES][:20]
-        record = {
-            "id": ext_id,
-            "name": name,
-            "version": version,
-            "description": description,
-            "enabled": enabled,
-            "permissions": permissions,
-            "signed": False,
-        }
-
-        def _mutate(cfg: Dict[str, Any]) -> None:
-            extensions = cfg.setdefault("extensions", {})
-            if not isinstance(extensions, dict):
-                extensions = {}
-                cfg["extensions"] = extensions
-            extensions[ext_id] = record
-
-        self.global_config.mutate(_mutate)
-        self._audit(ctx, "admin.extension_saved", target=ext_id, details={"extension": ext_id, "enabled": enabled})
-        return self.list_extensions(token)
+        self.require(token, "admin.extensions")
+        raise ValueError(_UNAVAILABLE.format("Ajouter une extension"))
 
     def delete_extension(self, token: str, ext_id: str) -> Dict[str, Any]:
-        ctx = self.require(token, "admin.extensions")
-        clean = str(ext_id or "").strip()
-        if not _EXT_ID_RE.match(clean):
-            raise ValueError("Identifiant d'extension invalide.")
-
-        def _mutate(cfg: Dict[str, Any]) -> None:
-            extensions = cfg.get("extensions")
-            if isinstance(extensions, dict):
-                extensions.pop(clean, None)
-
-        self.global_config.mutate(_mutate)
-        self._audit(ctx, "admin.extension_deleted", target=clean, details={"extension": clean})
-        return self.list_extensions(token)
+        self.require(token, "admin.extensions")
+        raise ValueError(_UNAVAILABLE.format("Retirer une extension"))
 
     # ------------------------------------------------------------------ journal d'audit / journaux techniques
     def list_audit(self, token: str, limit: int = 100) -> Dict[str, Any]:
@@ -1049,6 +963,11 @@ class AdminService:
         if unknown:
             raise ValueError(f"Paramètre inconnu : {', '.join(str(k) for k in unknown[:5])}")
 
+        if "log_retention_days" in data:
+            raise ValueError(_UNAVAILABLE.format("Limiter la durée du journal"))
+        if "auto_update_check" in data:
+            raise ValueError("Ce réglage n'a aucun effet : utilise la page Mises à jour.")
+
         def _mutate(cfg: Dict[str, Any]) -> None:
             settings = cfg.setdefault("settings", {})
             if "default_profile" in data:
@@ -1056,15 +975,6 @@ class AdminService:
                 if not profile_dir(pid, self.core.root).is_dir():
                     raise ValueError("Profil local introuvable.")
                 settings["default_profile"] = pid
-            if "log_retention_days" in data:
-                value = data["log_retention_days"]
-                if isinstance(value, bool) or not isinstance(value, int) or value < 1 or value > 3650:
-                    raise ValueError("Rétention des journaux invalide (entier entre 1 et 3650 jours).")
-                settings["log_retention_days"] = value
-            if "auto_update_check" in data:
-                if not isinstance(data["auto_update_check"], bool):
-                    raise ValueError("Le champ auto_update_check doit être un booléen.")
-                settings["auto_update_check"] = data["auto_update_check"]
 
         self.global_config.mutate(_mutate)
         self._audit(ctx, "admin.settings_updated", target="settings", details={"fields": sorted(data.keys())})
@@ -1089,7 +999,7 @@ class AdminService:
             raise ValueError("La vérification des mises à jour est désactivée.")
         repo = str(svc.get("update_repo") or "")
         if not repo:
-            raise ValueError("Renseignez le dépôt GitHub des releases.")
+            raise ValueError("Renseigne le dépôt GitHub des releases.")
         try:
             release = updates_module.fetch_latest_release(repo)
         except (ValueError, RuntimeError):

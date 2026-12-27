@@ -9,6 +9,7 @@ import { cn } from '../lib/cn'
 
 type Tab = 'logs' | 'runs' | 'batches' | 'confirmations' | 'permissions'
 
+const LEVEL_LABELS: Record<string, string> = { INFO: 'Info', WARNING: 'Attention', ERROR: 'Erreur' }
 const LEVELS = ['Tous', 'INFO', 'WARNING', 'ERROR'] as const
 
 export function ActivityPage() {
@@ -80,7 +81,7 @@ export function ActivityPage() {
     <div className="space-y-4">
       <Card>
         <CardTitle
-          title="Historique et activités"
+          title="Détail des actions"
           subtitle="Journal local, exécutions de règles, lots annulables, confirmations et décisions de permissions. Rien n'est envoyé ailleurs sans activation du mode connecté."
           icon={History}
           action={
@@ -117,7 +118,7 @@ export function ActivityPage() {
                   key={item}
                   type="button"
                   onClick={() => setLevel(item)}
-                  className="rounded-lg px-2.5 py-1.5 text-[11.5px] font-semibold"
+                  className="rounded-[var(--radius-control)] px-2.5 py-1.5 text-[11.5px] font-semibold"
                   style={{
                     background: level === item ? 'var(--accent-soft)' : 'var(--bg-elevated)',
                     color: level === item ? 'var(--accent)' : 'var(--text-secondary)',
@@ -125,7 +126,7 @@ export function ActivityPage() {
                     cursor: 'pointer',
                   }}
                 >
-                  {item}
+                  {LEVEL_LABELS[item] ?? item}
                 </button>
               ))}
             </div>
@@ -140,7 +141,7 @@ export function ActivityPage() {
             </div>
           </div>
           {logs.length === 0 ? (
-            <EmptyState icon={ActivityIcon} title="Aucun événement" description="Modifiez les filtres ou lancez une action pour générer de l'activité." />
+            <EmptyState icon={ActivityIcon} title="Aucun événement" description="Modifie les filtres ou lance une action pour générer de l'activité." />
           ) : (
             <div className="space-y-1">
               {logs.map((log) => (
@@ -152,8 +153,6 @@ export function ActivityPage() {
                     <div className="min-w-0 flex-1">
                       <div className="text-[13px] leading-snug" style={{ color: 'var(--text-primary)' }}>{log.message}</div>
                       <div className="text-[11px] mt-0.5 flex flex-wrap items-center gap-2" style={{ color: 'var(--text-muted)' }}>
-                        <span className="font-mono-code">{log.event_type}</span>
-                        <span>·</span>
                         <span>{formatDateTime(log.created_at)}</span>
                         {log.synced ? <Badge tone="neutral">Synchronisé</Badge> : null}
                       </div>
@@ -167,7 +166,7 @@ export function ActivityPage() {
                             : 'info'
                       }
                     >
-                      {log.level}
+                      {LEVEL_LABELS[log.level.toUpperCase()] ?? log.level}
                     </Badge>
                   </summary>
                   {log.details && Object.keys(log.details).length > 0 && (
@@ -186,7 +185,7 @@ export function ActivityPage() {
         <Card>
           <CardTitle title="Exécutions de règles" subtitle="Déclencheurs manuels, fichiers et planifications." icon={ListChecks} />
           {data.rule_runs.length === 0 ? (
-            <EmptyState icon={ListChecks} title="Aucune exécution de règle" description="Activez une règle ou exécutez-la manuellement pour voir son résultat ici." />
+            <EmptyState icon={ListChecks} title="Aucune exécution de règle" description="Active une règle ou exécute-la manuellement pour voir son résultat ici." />
           ) : (
             <div className="space-y-2">
               {data.rule_runs.map((run) => (
@@ -207,7 +206,7 @@ export function ActivityPage() {
 
       {tab === 'batches' && (
         <Card>
-          <CardTitle title="Lots de fichiers" subtitle="Déplacements et renommages réversibles. L'annulation se fait depuis Gestion des fichiers." icon={Archive} />
+          <CardTitle title="Lots de fichiers" subtitle="Déplacements et renommages réversibles. L'annulation se fait depuis la page Fichiers." icon={Archive} />
           {data.batches.length === 0 ? (
             <EmptyState icon={Archive} title="Aucun lot enregistré" description="Les opérations réelles de classement, déplacement et renommage créent des lots annulables." />
           ) : (
@@ -231,9 +230,9 @@ export function ActivityPage() {
 
       {tab === 'confirmations' && (
         <Card>
-          <CardTitle title="Confirmations" subtitle="Demandes d'action soumises à votre accord, en attente ou déjà traitées." icon={BellRing} />
+          <CardTitle title="Confirmations" subtitle="Demandes d'action soumises à ton accord, en attente ou déjà traitées." icon={BellRing} />
           {data.confirmations.length === 0 ? (
-            <EmptyState icon={BellRing} title="Aucune confirmation" description="Les actions sensibles (déplacements, renommages) demandent votre accord ici." />
+            <EmptyState icon={BellRing} title="Aucune confirmation" description="Les actions sensibles (déplacements, renommages) demandent ton accord ici." />
           ) : (
             <div className="space-y-2">
               {data.confirmations.map((conf) => (

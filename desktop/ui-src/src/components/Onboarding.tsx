@@ -21,6 +21,7 @@ import logo from '../assets/logo.png'
 import { call } from '../lib/bridge'
 import { errMessage, useApp } from '../lib/app-context'
 import { usePickFolder } from '../lib/actions'
+import { eventNames } from '../lib/format'
 import type { ThemeMode } from '../types'
 import { Alert, Badge, Button, Field, Toggle } from './ui'
 import { cn } from '../lib/cn'
@@ -94,13 +95,13 @@ export function Onboarding() {
   const validateStep = (): boolean => {
     if (step === 1) {
       if (folders.length === 0) {
-        notify('warning', 'Ajoutez au moins un dossier à surveiller pour continuer.')
+        notify('warning', 'Ajoute au moins un dossier à surveiller pour continuer.')
         return false
       }
     }
     if (step === 4) {
       if (!name.trim()) {
-        notify('warning', "Donnez un nom à votre assistant (1 à 40 caractères).")
+        notify('warning', "Donne un nom à ton assistant (1 à 40 caractères).")
         return false
       }
     }
@@ -244,16 +245,16 @@ export function Onboarding() {
               <h2 className="text-lg md:text-xl font-bold" style={{ color: 'var(--text-primary)' }}>
                 {step === 0 && `Bienvenue, je suis ${cfg.assistant_name || 'NEMESIS'}`}
                 {step === 1 && 'Quels dossiers surveiller ?'}
-                {step === 2 && 'Comment organiser vos fichiers ?'}
+                {step === 2 && 'Comment organiser tes fichiers ?'}
                 {step === 3 && "L'intelligence artificielle sur cet ordinateur"}
                 {step === 4 && 'Derniers réglages & résumé'}
               </h2>
               <p className="text-[12.5px] mt-1 leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
-                {step === 0 && "Un assistant Windows local-first : vos fichiers, règles et données restent sur votre ordinateur."}
-                {step === 1 && "NEMESIS ne lit et ne range que les dossiers que vous choisissez. Vous pourrez en ajouter ou en retirer à tout moment."}
-                {step === 2 && "Choisissez le comportement par défaut. Les déplacements et renommages demandent votre confirmation sauf si vous en décidez autrement."}
-                {step === 3 && "L'IA est configurée par le propriétaire de l'installation dans l’espace admin. Vous en profitez pleinement sans jamais saisir de clé ni de paramètre technique."}
-                {step === 4 && "Personnalisez l'apparence, puis vérifiez votre configuration avant d'être prêt."}
+                {step === 0 && "Un assistant qui travaille sur ton PC : tes fichiers, règles et données restent sur ton ordinateur."}
+                {step === 1 && "NEMESIS ne lit et ne range que les dossiers que tu choisis. Tu pourras en ajouter ou en retirer à tout moment."}
+                {step === 2 && "Choisis le comportement par défaut. Les déplacements et renommages demandent ta confirmation sauf si tu en décides autrement."}
+                {step === 3 && "L'IA est configurée par le propriétaire de l'installation dans l’espace admin. Tu en profites pleinement sans jamais saisir de clé ni de paramètre technique."}
+                {step === 4 && "Personnalise l'apparence, puis vérifie ta configuration avant d'être prêt."}
               </p>
             </div>
           </div>
@@ -266,13 +267,13 @@ export function Onboarding() {
                   {
                     icon: ShieldCheck,
                     title: '100 % local par défaut',
-                    text: 'Aucun compte, aucun serveur central. La base de données, les journaux et les règles restent dans votre dossier local NEMESIS.',
+                    text: 'Aucun compte, aucun serveur central. La base de données, les journaux et les règles restent dans ton dossier local NEMESIS.',
                     tone: 'var(--success)',
                   },
                   {
                     icon: FolderOpen,
                     title: 'Tri réversible',
-                    text: 'Classement par catégorie, nettoyage des noms, doublons SHA-256, rapports PDF/Excel. Chaque opération est annulable.',
+                    text: 'Classement par catégorie, nettoyage des noms, recherche des doublons, rapports PDF/Excel. Chaque opération est annulable.',
                     tone: 'var(--accent)',
                   },
                   {
@@ -294,8 +295,8 @@ export function Onboarding() {
                   )
                 })}
               </div>
-              <Alert tone="info" title="Vous gardez toujours le contrôle">
-                Vous pouvez ignorer cet assistant (« Passer ») : NEMESIS démarrera immédiatement en mode local avec les réglages par défaut.
+              <Alert tone="info" title="Tu gardes toujours le contrôle">
+                Tu peux ignorer cet assistant (« Passer ») : NEMESIS démarrera immédiatement en mode local avec les réglages par défaut.
                 Chaque choix reste modifiable dans les pages Permissions, Paramètres, IA et Services.
               </Alert>
             </div>
@@ -308,7 +309,7 @@ export function Onboarding() {
                 <Button variant="primary" icon={FolderPlus} loading={picking} onClick={() => void addFolder()}>
                   Ajouter un dossier…
                 </Button>
-                <span className="hint self-center">Sélectionnez vos dossiers de téléchargement, documents ou bureau.</span>
+                <span className="hint self-center">Sélectionne tes dossiers de téléchargement, documents ou bureau.</span>
               </div>
               {folders.length === 0 ? (
                 <div
@@ -320,7 +321,7 @@ export function Onboarding() {
                     Aucun dossier surveillé pour l'instant
                   </div>
                   <div className="text-[12px] mt-1" style={{ color: 'var(--text-secondary)' }}>
-                    Ajoutez au moins un dossier pour que NEMESIS puisse analyser et classer vos fichiers.
+                    Ajoute au moins un dossier pour que NEMESIS puisse analyser et classer tes fichiers.
                   </div>
                 </div>
               ) : (
@@ -349,7 +350,7 @@ export function Onboarding() {
                 </div>
               )}
               <Alert tone="success" title="Sécurité des chemins">
-                NEMESIS refuse toute opération hors des dossiers surveillés et des périmètres que vous ajoutez explicitement dans Permissions.
+                NEMESIS refuse toute opération hors des dossiers surveillés et de ceux que tu autorises toi-même dans Autorisations.
                 La suppression définitive de fichiers et l'exécution de programmes sont désactivées.
               </Alert>
             </div>
@@ -365,8 +366,8 @@ export function Onboarding() {
                       Organiser automatiquement les nouveaux fichiers
                     </div>
                     <div className="text-[12px] mt-0.5 leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
-                      Chaque nouveau fichier détecté déclenche un classement du dossier concerné. Désactivé par défaut : vous pouvez lancer
-                      les classements manuellement depuis Gestion des fichiers. Les déplacements restent soumis à vos permissions.
+                      Chaque nouveau fichier détecté déclenche un classement du dossier concerné. Désactivé par défaut : tu peux lancer
+                      les classements manuellement depuis la page Fichiers. Les déplacements restent soumis à tes permissions.
                     </div>
                   </div>
                   <Toggle checked={autoOrganize} onChange={setAutoOrganize} label="Organisation automatique" />
@@ -412,7 +413,7 @@ export function Onboarding() {
 
               <Alert tone="info" title="Permissions par défaut">
                 Lecture, surveillance et organisation sont autorisées. Les <strong>déplacements</strong> et <strong>renommages</strong> demandent
-                votre confirmation. L'accès réseau, l'IA externe, la suppression et l'exécution de programmes sont refusés.
+                ta confirmation. L'accès réseau, l'IA externe, la suppression et l'exécution de programmes sont refusés.
               </Alert>
             </div>
           )}
@@ -451,7 +452,7 @@ export function Onboarding() {
                       {configured
                         ? ai.available
                           ? isExternal
-                            ? 'Prête à être utilisée après votre consentement explicite pour chaque envoi.'
+                            ? 'Prête à être utilisée après ton consentement explicite pour chaque envoi.'
                             : 'Le modèle fonctionne localement : aucune donnée ne quitte ce PC.'
                           : aiReason
                         : "Le propriétaire de l'installation peut activer un modèle local ou un fournisseur distant dans l’espace admin. Sans IA, tout NEMESIS reste entièrement fonctionnel."}
@@ -463,7 +464,7 @@ export function Onboarding() {
               {!configured && (
                 <Alert tone="success" title="Sans IA : un choix complet">
                   Le tri, la surveillance, les règles, les rapports PDF/Excel, les notifications et l'historique fonctionnent sans IA.
-                  Vous pourrez en profiter plus tard si le propriétaire active un fournisseur.
+                  Tu pourras en profiter plus tard si le propriétaire active un fournisseur.
                 </Alert>
               )}
 
@@ -477,7 +478,7 @@ export function Onboarding() {
                 <>
                   <Alert tone="warning" title={`Données transmises à ${ai.provider_label}`}>
                     {ai.disclosure ||
-                      "En utilisant l'IA, le texte de vos messages est transmis au fournisseur choisi. NEMESIS n'envoie jamais vos fichiers automatiquement."}
+                      "En utilisant l'IA, le texte de tes messages est transmis au fournisseur choisi. NEMESIS n'envoie jamais tes fichiers automatiquement."}
                   </Alert>
                   <div className="rounded-2xl p-4" style={{ background: 'var(--bg-elevated)', border: '1px solid var(--border-subtle)' }}>
                     <label className="flex items-start gap-2.5 cursor-pointer text-[12px] leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
@@ -494,7 +495,7 @@ export function Onboarding() {
 
               {configured && !isExternal && ai.available && (
                 <Alert tone="success" title="Traitement local">
-                  Le modèle d'intelligence artificielle fonctionne sur votre ordinateur : aucune donnée ne quitte la machine.
+                  Le modèle d'intelligence artificielle fonctionne sur ton ordinateur : aucune donnée ne quitte la machine.
                 </Alert>
               )}
 
@@ -503,7 +504,7 @@ export function Onboarding() {
                   <div>
                     <div className="text-[12.5px] font-semibold" style={{ color: 'var(--text-primary)' }}>Mémoriser les conversations (facultatif)</div>
                     <div className="text-[11.5px] mt-0.5" style={{ color: 'var(--text-secondary)' }}>
-                      Stockées uniquement dans la base locale NEMESIS de votre profil. Effaçables à tout moment.
+                      Stockées uniquement dans la base locale NEMESIS de ton profil. Effaçables à tout moment.
                     </div>
                   </div>
                   <Toggle checked={memory} onChange={setMemory} label="Mémoire locale" />
@@ -516,7 +517,7 @@ export function Onboarding() {
           {step === 4 && (
             <div className="space-y-5">
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                <Field label="Nom de votre assistant" hint="1 à 40 caractères, affiché dans l'interface.">
+                <Field label="Nom de ton assistant" hint="1 à 40 caractères, affiché dans l'interface.">
                   <input
                     className="input"
                     value={name}
@@ -560,7 +561,7 @@ export function Onboarding() {
                   <div>
                     <div className="text-[13px] font-semibold" style={{ color: 'var(--text-primary)' }}>Lancer NEMESIS au démarrage de Windows</div>
                     <div className="text-[11.5px] mt-0.5" style={{ color: 'var(--text-secondary)' }}>
-                      Facultatif. Démarre NEMESIS à l'ouverture de votre session Windows (sans droits administrateur) ; désactivable à tout moment.
+                      Facultatif. Démarre NEMESIS à l'ouverture de ta session Windows (sans droits administrateur) ; désactivable à tout moment.
                     </div>
                   </div>
                   <Toggle checked={autostart} onChange={setAutostart} label="Démarrage automatique" />
@@ -569,7 +570,7 @@ export function Onboarding() {
 
               <div className="rounded-2xl p-4" style={{ background: 'var(--bg-elevated)', border: '1px solid var(--border-subtle)' }}>
                 <div className="text-[12px] font-bold uppercase tracking-wide mb-3" style={{ color: 'var(--text-muted)' }}>
-                  Résumé de votre configuration
+                  Résumé de ta configuration
                 </div>
                 <div className="space-y-2 text-[12.5px]">
                   {[
@@ -577,7 +578,7 @@ export function Onboarding() {
                     ['Thème', theme === 'dark' ? 'Sombre' : 'Clair'],
                     ['Dossiers surveillés', folders.length ? folders.join(' · ') : 'Aucun'],
                     ['Organisation automatique', autoOrganize ? 'Activée (selon permissions)' : 'Désactivée (manuelle)'],
-                    ['Événements surveillés', events.length ? events.join(', ') : 'created, moved (par défaut)'],
+                    ['Événements surveillés', eventNames(events.length ? events : ['created', 'moved'])],
                     ['Intelligence artificielle', aiSummary],
                     ['Mémoire IA locale', configured ? (memory ? 'Activée' : 'Désactivée') : 'Sans objet'],
                     ['Démarrage Windows', autostart ? 'Activé' : 'Désactivé'],
@@ -592,8 +593,8 @@ export function Onboarding() {
 
               {isExternal && (
                 <Alert tone="warning" title="Rappel : permissions requises pour l'IA distante">
-                  « Services IA externes » et « Accès réseau » restent refusés par défaut. Autorisez-les dans la page Permissions quand
-                  vous voudrez discuter avec l'IA distante. En attendant, tout le reste fonctionne localement.
+                  « Services IA externes » et « Accès réseau » restent refusés par défaut. Autorise-les dans la page Autorisations quand
+                  tu voudras discuter avec l'IA distante. En attendant, tout le reste fonctionne localement.
                 </Alert>
               )}
             </div>
@@ -625,7 +626,7 @@ export function Onboarding() {
         </div>
 
         <div className={cn('mt-4 text-center text-[11px]')} style={{ color: 'var(--text-muted)' }}>
-          {boot.app.name} v{boot.app.version} · Licence AGPL-3.0-or-later · Vos données restent dans{' '}
+          {boot.app.name} v{boot.app.version} · Licence AGPL-3.0-or-later · Tes données restent dans{' '}
           <span className="font-mono-code">{boot.app.data_dir}</span>
         </div>
       </div>

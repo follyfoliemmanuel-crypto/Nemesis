@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react'
 import { ChevronDown, Save, Sparkles, Wand2 } from 'lucide-react'
 import { call } from '../lib/bridge'
 import { errMessage, useApp } from '../lib/app-context'
-import { formatBytes } from '../lib/format'
+import { formatBytes, scheduleText } from '../lib/format'
 import type { Rule, RuleDraft } from '../types'
 import { Alert, Badge, Button, CodeBlock, Field, Toggle } from './ui'
 
@@ -207,15 +207,15 @@ export function RuleEditor({ initial, folders, onSubmit, onCancel, submitLabel =
   const generateWithAI = async () => {
     const prompt = aiPrompt.trim()
     if (!prompt) {
-      notify('warning', 'Décrivez la règle souhaitée en quelques mots.')
+      notify('warning', 'Décris la règle souhaitée en quelques mots.')
       return
     }
     if (ai.external && !ai.consent_acknowledged) {
-      notify('warning', "Acceptez d'abord la notice de transmission dans la page Intelligence artificielle ou l'assistant.")
+      notify('warning', "Accepte d'abord la notice de transmission dans la page Intelligence artificielle ou l'assistant.")
       return
     }
     if (ai.external && !aiConsent) {
-      notify('warning', "Confirmez l'envoi de cette description au fournisseur IA distant.")
+      notify('warning', "Confirme l'envoi de cette description au fournisseur IA distant.")
       return
     }
     setGenerating(true)
@@ -227,7 +227,7 @@ export function RuleEditor({ initial, folders, onSubmit, onCancel, submitLabel =
       )
       applyDraft(res.draft || res.raw || {})
       if (res.valid) {
-        notify('success', 'Proposition IA chargée dans le formulaire. Vérifiez-la avant de l’enregistrer.')
+        notify('success', 'Proposition IA chargée dans le formulaire. Vérifie-la avant de l’enregistrer.')
       } else {
         notify('warning', `Proposition chargée mais à corriger : ${res.error ?? 'validation incomplète'}`)
       }
@@ -240,7 +240,7 @@ export function RuleEditor({ initial, folders, onSubmit, onCancel, submitLabel =
 
   const submit = async () => {
     if (!name.trim()) {
-      notify('warning', 'Donnez un nom à la règle.')
+      notify('warning', 'Donne un nom à la règle.')
       return
     }
     setSubmitting(true)
@@ -292,15 +292,15 @@ export function RuleEditor({ initial, folders, onSubmit, onCancel, submitLabel =
             <label className="flex items-start gap-2 mt-2.5 cursor-pointer text-[11.5px]" style={{ color: 'var(--text-secondary)' }}>
               <input type="checkbox" checked={aiConsent} onChange={(event) => setAiConsent(event.target.checked)} className="mt-0.5" />
               <span>
-                J'accepte que cette description soit envoyée à {ai.provider_label}. La proposition reste un brouillon non enregistré tant que vous ne validez pas.
+                J'accepte que cette description soit envoyée à {ai.provider_label}. La proposition reste un brouillon non enregistré tant que tu ne valides pas.
               </span>
             </label>
           )}
-          <div className="hint mt-1.5">La proposition remplit le formulaire ci-dessous ; vous gardez le contrôle avant l'enregistrement.</div>
+          <div className="hint mt-1.5">La proposition remplit le formulaire ci-dessous ; tu gardes le contrôle avant l'enregistrement.</div>
         </div>
       ) : (
         <Alert tone="info" title="Génération par IA facultative">
-          Aucune IA n'est disponible sur cet ordinateur pour le moment. Le propriétaire de l'installation peut l'activer dans l’espace admin ; vous pouvez aussi remplir le formulaire manuellement ou partir d'un modèle.
+          Aucune IA n'est disponible sur cet ordinateur pour le moment. Le propriétaire de l'installation peut l'activer dans l’espace admin ; tu peux aussi remplir le formulaire manuellement ou partir d'un modèle.
         </Alert>
       )}
 
@@ -322,7 +322,7 @@ export function RuleEditor({ initial, folders, onSubmit, onCancel, submitLabel =
           <Field label="Type de déclencheur">
             <select className="select" value={triggerType} onChange={(event) => setTriggerType(event.target.value)}>
               <option value="folder.watch">Nouveau fichier dans un dossier surveillé</option>
-              <option value="schedule.cron">Planification (cron)</option>
+              <option value="schedule.cron">À heure fixe</option>
               <option value="manual">Manuel uniquement</option>
             </select>
           </Field>
@@ -338,7 +338,7 @@ export function RuleEditor({ initial, folders, onSubmit, onCancel, submitLabel =
                     key={ev.id}
                     type="button"
                     onClick={() => toggleEvent(ev.id)}
-                    className="rounded-xl px-3 py-2 text-[12px] font-medium"
+                    className="rounded-[var(--radius-control)] px-3 py-2 text-[12px] font-medium"
                     style={{
                       background: events.includes(ev.id) ? 'var(--accent-soft)' : 'var(--bg-elevated)',
                       border: `1px solid ${events.includes(ev.id) ? 'color-mix(in srgb, var(--accent) 40%, transparent)' : 'var(--border-subtle)'}`,
@@ -354,7 +354,7 @@ export function RuleEditor({ initial, folders, onSubmit, onCancel, submitLabel =
           )}
           {triggerType === 'schedule.cron' && (
             <>
-              <Field label="Expression cron (min heure jour mois jour-semaine)" hint="Ex. : « 0 9 * * 1-5 » = 9h00 du lundi au vendredi · « */15 * * * * » = toutes les 15 minutes.">
+              <Field label="Horaire (minute heure jour mois jour-semaine)" hint={`Ici : ${scheduleText(cron)}. Exemples : « 0 9 * * 1-5 » = du lundi au vendredi à 9 h 00, « */15 * * * * » = toutes les 15 minutes.`}>
                 <input className="input font-mono-code" value={cron} onChange={(event) => setCron(event.target.value)} placeholder="0 9 * * 1-5" />
               </Field>
               <Field label="Fuseau horaire" hint="Ex. : Europe/Paris, UTC.">
@@ -398,7 +398,7 @@ export function RuleEditor({ initial, folders, onSubmit, onCancel, submitLabel =
             <Toggle checked={onlyDuplicates} onChange={setOnlyDuplicates} label="Doublons uniquement" />
             <div>
               <div className="text-[12.5px] font-medium" style={{ color: 'var(--text-primary)' }}>Doublons uniquement</div>
-              <div className="text-[11px]" style={{ color: 'var(--text-muted)' }}>N'agir que sur les fichiers dont l'empreinte SHA-256 existe déjà.</div>
+              <div className="text-[11px]" style={{ color: 'var(--text-muted)' }}>N'agir que sur les fichiers dont le contenu existe déjà ailleurs.</div>
             </div>
           </div>
         </div>
@@ -421,7 +421,7 @@ export function RuleEditor({ initial, folders, onSubmit, onCancel, submitLabel =
             </Field>
           )}
           {actionType === 'move' && (
-            <Field label="Dossier de destination *" hint="Doit rester dans les dossiers surveillés ou un périmètre autorisé.">
+            <Field label="Dossier de destination *" hint="Doit rester dans les dossiers surveillés ou un dossier autorisé.">
               <input className="input font-mono-code text-[11.5px]" value={destinationFolder} onChange={(event) => setDestinationFolder(event.target.value)} placeholder="C:\\Users\\…\\Archives" />
             </Field>
           )}
@@ -468,7 +468,7 @@ export function RuleEditor({ initial, folders, onSubmit, onCancel, submitLabel =
               <Toggle checked={cleanNames} onChange={setCleanNames} label="Nettoyer les noms" /> Nettoyer les noms
             </label>
             <label className="flex items-center gap-2 text-[12px] cursor-pointer" style={{ color: 'var(--text-secondary)' }}>
-              <Toggle checked={detectDuplicates} onChange={setDetectDuplicates} label="Détecter les doublons" /> Détecter les doublons (SHA-256)
+              <Toggle checked={detectDuplicates} onChange={setDetectDuplicates} label="Détecter les doublons" /> Détecter les doublons
             </label>
             <label className="flex items-center gap-2 text-[12px] cursor-pointer" style={{ color: 'var(--text-secondary)' }}>
               <Toggle checked={isolateDuplicates} onChange={setIsolateDuplicates} label="Isoler les doublons" /> Isoler dans « Doublons »
@@ -483,10 +483,10 @@ export function RuleEditor({ initial, folders, onSubmit, onCancel, submitLabel =
       </div>
 
       <div>
-        {sectionTitle('5', 'Périmètre & politique', 'Le périmètre limite les dossiers où la règle agit ; la politique ne peut jamais élargir vos permissions.')}
+        {sectionTitle('5', 'Dossiers et accord', 'Choisis où la règle agit et si elle demande ton accord. Elle ne peut jamais dépasser tes autorisations.')}
         <div className="space-y-3">
           <div>
-            <label className="label">Dossiers du périmètre (aucun = tous les dossiers surveillés)</label>
+            <label className="label">Dossiers concernés (aucun = tous les dossiers surveillés)</label>
             <div className="flex flex-wrap gap-2">
               {folders.map((folder) => (
                 <button
@@ -511,7 +511,7 @@ export function RuleEditor({ initial, folders, onSubmit, onCancel, submitLabel =
             <Field label="Politique d'autorisation">
               <select className="select" value={policy} onChange={(event) => setPolicy(event.target.value)}>
                 <option value="inherit">Respecter mes permissions (recommandé)</option>
-                <option value="auto">Exécuter automatiquement dans le périmètre</option>
+                <option value="auto">Exécuter automatiquement dans ces dossiers</option>
               </select>
             </Field>
             <div className="flex items-center gap-3 pt-6">
@@ -523,7 +523,7 @@ export function RuleEditor({ initial, folders, onSubmit, onCancel, submitLabel =
             </div>
           </div>
           <Alert tone="warning" title="Politique « Exécuter automatiquement »">
-            Elle s'applique uniquement aux actions demandées par cette règle dans son périmètre. Une permission refusée (ex. accès réseau, suppression, exécution de programme) reste toujours refusée. Laissez « Respecter mes permissions » pour être prévenu avant chaque déplacement ou renommage.
+            Elle s'applique uniquement aux actions demandées par cette règle dans ses dossiers. Une permission refusée (ex. accès réseau, suppression, exécution de programme) reste toujours refusée. Laisse « Respecter mes permissions » pour être prévenu avant chaque déplacement ou renommage.
           </Alert>
         </div>
       </div>

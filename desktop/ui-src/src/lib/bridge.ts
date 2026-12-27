@@ -56,7 +56,7 @@ export async function call<T = unknown>(method: string, ...args: unknown[]): Pro
   const api = window.pywebview?.api
   if (!ready || !api) {
     throw new Error(
-      "Interface Desktop non connectée. Lancez NEMESIS avec « python -m nemesis » (ou l'installateur Windows)."
+      "Interface Desktop non connectée. Lance NEMESIS avec « python -m nemesis » (ou l'installateur Windows)."
     )
   }
   const fn = api[method]

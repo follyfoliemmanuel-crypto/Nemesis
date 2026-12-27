@@ -29,34 +29,34 @@ PROVIDER_INFO = {
     },
     "ollama": {
         "label": "Ollama (modèle local)",
-        "description": "Le modèle tourne sur votre PC via 127.0.0.1. Aucune donnée ne quitte la machine.",
+        "description": "Le modèle tourne sur ton PC via 127.0.0.1. Aucune donnée ne quitte la machine.",
         "external": False,
         "needs_key": False,
     },
     "gemini": {
         "label": "Google Gemini (distant)",
-        "description": "Seuls les messages que vous saisissez explicitement sont envoyés à Google. Jamais vos fichiers automatiquement.",
+        "description": "Seuls les messages que tu saisis explicitement sont envoyés à Google. Jamais tes fichiers automatiquement.",
         "external": True,
         "needs_key": True,
     },
     "groq": {
         "label": "Groq (distant)",
-        "description": "Seuls les messages que vous saisissez explicitement sont envoyés à Groq. Jamais vos fichiers automatiquement.",
+        "description": "Seuls les messages que tu saisis explicitement sont envoyés à Groq. Jamais tes fichiers automatiquement.",
         "external": True,
         "needs_key": True,
     },
     "openai": {
         "label": "Compatible OpenAI (distant)",
-        "description": "Seuls les messages que vous saisissez explicitement sont envoyés au fournisseur configuré.",
+        "description": "Seuls les messages que tu saisis explicitement sont envoyés au fournisseur configuré.",
         "external": True,
         "needs_key": True,
     },
 }
 
 EXTERNAL_AI_DISCLOSURE = (
-    "En activant un fournisseur IA distant, le texte de vos messages (et l'historique de conversation "
-    "si vous l'envoyez) est transmis au fournisseur choisi. NEMESIS n'envoie jamais vos fichiers "
-    "automatiquement. Vous pouvez désactiver l'IA distante à tout moment."
+    "En activant un fournisseur IA distant, le texte de tes messages (et l'historique de conversation "
+    "si tu l'envoies) est transmis au fournisseur choisi. NEMESIS n'envoie jamais tes fichiers "
+    "automatiquement. Tu peux désactiver l'IA distante à tout moment."
 )
 
 RULE_SYSTEM_PROMPT = """Tu es un générateur de règles pour NEMESIS, assistant Windows local.
@@ -171,11 +171,11 @@ class AIManager:
         if reason == "no_provider":
             return (
                 "Aucun fournisseur d'intelligence artificielle n'est configuré. "
-                "Contactez l'administrateur de cette installation."
+                "Contacte l'administrateur de cette installation."
             )
         return (
             "Le service d'intelligence artificielle n'est pas disponible pour le moment. "
-            "Contactez l'administrateur de cette installation."
+            "Contacte l'administrateur de cette installation."
         )
 
     def _gateway_status(self) -> Dict[str, Any]:
@@ -206,7 +206,7 @@ class AIManager:
                 available = False
                 reason = "permission_denied"
                 message = (
-                    "Autorisez « Services IA externes » et « Accès réseau » dans la page Permissions "
+                    "Autorise « Services IA externes » et « Accès réseau » dans la page Autorisations "
                     "pour utiliser l'IA distante."
                 )
         if available and external and not self.network.status().get("online"):
@@ -222,8 +222,8 @@ class AIManager:
 
         if external:
             disclosure = (
-                f"En utilisant l'intelligence artificielle, le texte de vos messages est transmis à "
-                f"{info['label']}. NEMESIS n'envoie jamais vos fichiers automatiquement."
+                f"En utilisant l'intelligence artificielle, le texte de tes messages est transmis à "
+                f"{info['label']}. NEMESIS n'envoie jamais tes fichiers automatiquement."
             )
         else:
             disclosure = (
@@ -339,7 +339,7 @@ class AIManager:
             if provider != self._provider() or consent is True:
                 if not consent and not cfg.get("consent_acknowledged"):
                     raise AIError(
-                        "Vous devez lire et accepter explicitement la notice de transmission de données "
+                        "Tu dois lire et accepter explicitement la notice de transmission de données "
                         "avant d'activer un fournisseur IA distant."
                     )
             cfg["consent_acknowledged"] = bool(ack)
@@ -382,7 +382,7 @@ class AIManager:
             mode = self.permissions.check(cap)
             if mode == "denied":
                 raise AIError(
-                    "Permission requise : autorisez « Services IA externes » et « Accès réseau » dans la page Permissions."
+                    "Permission requise : autorise « Services IA externes » et « Accès réseau » dans la page Autorisations."
                 )
         if not self.network.status().get("online"):
             self.network.check_now()
@@ -401,7 +401,7 @@ class AIManager:
             with httpx.Client(timeout=httpx.Timeout(120.0, connect=3.0)) as client:
                 res = client.post(f"{url}/api/chat", json={"model": model, "messages": messages, "stream": False})
             if res.status_code >= 400:
-                raise AIError(f"Ollama a renvoyé une erreur HTTP {res.status_code}. Vérifiez que le modèle est installé.")
+                raise AIError(f"Ollama a renvoyé une erreur HTTP {res.status_code}. Vérifie que le modèle est installé.")
             data = res.json()
             content = (data.get("message") or {}).get("content", "")
             if not content:
@@ -479,7 +479,7 @@ class AIManager:
             if active.get("external"):
                 if not cfg.get("consent_acknowledged"):
                     raise AIError(
-                        "Consentement requis : acceptez la notice de transmission avant d'envoyer un message à l'IA."
+                        "Consentement requis : accepte la notice de transmission avant d'envoyer un message à l'IA."
                     )
                 self._ensure_external_allowed(provider)
             content = self.gateway.invoke(provider, messages, profile_id=self.profile_id)
@@ -489,7 +489,7 @@ class AIManager:
             raise AIError("L'intelligence artificielle est désactivée (mode local sans IA).")
         cfg = self.ai_config
         if not cfg.get("consent_acknowledged"):
-            raise AIError("Activez et acceptez la configuration IA avant d'envoyer un message.")
+            raise AIError("Active et accepte la configuration IA avant d'envoyer un message.")
         if provider == "ollama":
             return provider, self._ollama_chat(messages)
         self._ensure_external_allowed()
@@ -510,10 +510,10 @@ class AIManager:
             cfg = self.ai_config
             if status.get("external") and not cfg.get("consent_acknowledged"):
                 raise AIError(
-                    "Consentement requis : acceptez la notice de transmission avant d'envoyer un message à l'IA."
+                    "Consentement requis : accepte la notice de transmission avant d'envoyer un message à l'IA."
                 )
             messages: List[Dict[str, str]] = [
-                {"role": "system", "content": "Tu es NEMESIS, assistant local Windows. Réponds de façon concise et utile."}
+                {"role": "system", "content": "Tu es NEMESIS, assistant local Windows. Réponds en français, de façon concise et utile, en tutoyant la personne."}
             ]
             if cfg.get("memory_enabled"):
                 for item in self.db.list_ai_messages(20):
@@ -547,13 +547,13 @@ class AIManager:
                 "provider": "none",
                 "enabled": False,
                 "content": "L'IA est désactivée : NEMESIS fonctionne en mode local sans IA. "
-                           "Vous pouvez configurer un fournisseur dans l'onglet Intelligence artificielle.",
+                           "Tu peux configurer un fournisseur dans l'onglet Intelligence artificielle.",
             }
         cfg = self.ai_config
         if not explicit_consent:
             raise AIError("Confirmation explicite requise pour envoyer ce message.")
         messages = [
-            {"role": "system", "content": "Tu es NEMESIS, assistant local Windows. Réponds de façon concise et utile."}
+            {"role": "system", "content": "Tu es NEMESIS, assistant local Windows. Réponds en français, de façon concise et utile, en tutoyant la personne."}
         ]
         if cfg.get("memory_enabled"):
             for item in self.db.list_ai_messages(20):
@@ -575,7 +575,7 @@ class AIManager:
     def generate_rule(self, prompt: str, explicit_consent: bool = False) -> Dict[str, Any]:
         text = str(prompt or "").strip()
         if not text:
-            raise AIError("Décrivez la règle souhaitée.")
+            raise AIError("Décris la règle souhaitée.")
         if not explicit_consent:
             raise AIError("Confirmation explicite requise pour générer une règle avec l'IA.")
         if self.gateway is not None:
@@ -611,7 +611,7 @@ class AIManager:
                 models = [m.get("name") for m in (res.json().get("models") or []) if m.get("name")]
                 return {"ok": True, "message": f"Ollama joignable ({len(models)} modèle(s) local(aux)).", "models": models}
             except (httpx.RequestError, ValueError):
-                return {"ok": False, "message": f"Ollama n'est pas joignable sur {url}. Installez Ollama ou désactivez ce fournisseur."}
+                return {"ok": False, "message": f"Ollama n'est pas joignable sur {url}. Installe Ollama ou désactive ce fournisseur."}
         key = self.secrets.get(self._key_name(p))
         if not key:
             return {"ok": False, "message": "Aucune clé API enregistrée pour ce fournisseur."}

@@ -140,7 +140,7 @@ export function SettingsPage() {
 
   const removeFolder = async (folder: string) => {
     if (cfg.watched_folders.length <= 1) {
-      notify('warning', 'Conservez au moins un dossier surveillé.')
+      notify('warning', 'Garde au moins un dossier surveillé.')
       return
     }
     setBusy('folders')
@@ -211,7 +211,7 @@ export function SettingsPage() {
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-4">
         <div className="xl:col-span-7 space-y-4">
           <Card>
-            <CardTitle title="Identité & apparence" subtitle="Personnalisez le nom de l'assistant et le thème de l'interface." icon={UserRound} />
+            <CardTitle title="Identité & apparence" subtitle="Personnalise le nom de l'assistant et le thème de l'interface." icon={UserRound} />
             <div className="space-y-4">
               <Field label="Nom de l'assistant" hint="1 à 40 caractères. Affiché dans l'interface et les notifications.">
                 <div className="flex gap-2">
@@ -257,7 +257,7 @@ export function SettingsPage() {
           <Card>
             <CardTitle
               title="Dossiers surveillés"
-              subtitle="NEMESIS ne lit et ne déplace des fichiers que dans ces dossiers (et les périmètres que vous ajoutez aux permissions)."
+              subtitle="NEMESIS ne lit et ne déplace des fichiers que dans ces dossiers (et ceux que tu ajoutes dans Autorisations)."
               icon={FolderCog}
               action={<Button size="sm" variant="primary" icon={FolderPlus} loading={busy === 'folders'} onClick={() => void addFolder()}>Ajouter un dossier</Button>}
             />
@@ -276,7 +276,7 @@ export function SettingsPage() {
               ))}
             </div>
             <div className="hint mt-3">
-              Un dossier retiré n'est pas supprimé de votre disque. Les règles et lots existants restent dans l'historique.
+              Un dossier retiré n'est pas supprimé de ton disque. Les règles et lots existants restent dans l'historique.
             </div>
           </Card>
 
@@ -285,7 +285,7 @@ export function SettingsPage() {
             <div className="divide-y" style={{ borderColor: 'var(--border-subtle)' }}>
               <SwitchRow
                 title="Organiser automatiquement les nouveaux fichiers"
-                description="Chaque nouveau fichier déclenche un classement du dossier concerné. Désactivé par défaut ; les déplacements restent soumis à vos permissions."
+                description="Chaque nouveau fichier déclenche un classement du dossier concerné. Désactivé par défaut ; les déplacements restent soumis à tes permissions."
                 checked={autoOrganize}
                 onChange={setAutoOrganize}
               />
@@ -296,7 +296,7 @@ export function SettingsPage() {
                 onChange={setCleanNames}
               />
               <SwitchRow
-                title="Détecter les doublons par SHA-256"
+                title="Détecter les fichiers en double"
                 description="Compare les empreintes des fichiers pour isoler les doublons dans le sous-dossier « Doublons »."
                 checked={detectDuplicates}
                 onChange={setDetectDuplicates}
@@ -318,7 +318,7 @@ export function SettingsPage() {
                       key={event.id}
                       type="button"
                       onClick={() => setEvents((prev) => (prev.includes(event.id) ? prev.filter((e) => e !== event.id) : [...prev, event.id]))}
-                      className="rounded-xl px-3 py-2 text-[12px] font-medium"
+                      className="rounded-[var(--radius-control)] px-3 py-2 text-[12px] font-medium"
                       style={{
                         background: active ? 'var(--accent-soft)' : 'var(--bg-elevated)',
                         border: `1px solid ${active ? 'color-mix(in srgb, var(--accent) 40%, transparent)' : 'var(--border-subtle)'}`,
@@ -340,7 +340,7 @@ export function SettingsPage() {
           </Card>
 
           <Card>
-            <CardTitle title="Démarrage automatique" subtitle="Lancer NEMESIS à l'ouverture de votre session Windows (facultatif)." icon={RotateCcw} />
+            <CardTitle title="Démarrage automatique" subtitle="Lancer NEMESIS à l'ouverture de ta session Windows (facultatif)." icon={RotateCcw} />
             <SwitchRow
               title="Démarrer NEMESIS automatiquement avec Windows"
               description="NEMESIS reste discret près de l'horloge : tes automatisations tournent et les alertes arrivent, sans ouvrir de fenêtre."
@@ -427,7 +427,7 @@ export function SettingsPage() {
           </Card>
 
           <Card>
-            <CardTitle title="À propos de NEMESIS" subtitle="Logiciel open source local-first." icon={Info} />
+            <CardTitle title="À propos de NEMESIS" subtitle="Logiciel libre qui travaille sur ton PC." icon={Info} />
             <div className="space-y-2.5 text-[12.5px]">
               {[
                 ['Version', `v${boot.app.version}`],
@@ -466,8 +466,8 @@ export function SettingsPage() {
                 Aucun compte, aucun mot de passe, aucun serveur central. Fichiers, règles, historique, rapports et base SQLite restent sur ce PC.
               </Alert>
               <Alert tone="info" title="Services facultatifs">
-                IA, Hub Cloud et mises à jour sont configurés globalement par le propriétaire dans l’espace admin. Vous gardez le contrôle
-                de vos permissions personnelles et de vos préférences IA.
+                IA, Hub Cloud et mises à jour sont configurés globalement par le propriétaire dans l’espace admin. Tu gardes le contrôle
+                de tes permissions personnelles et de tes préférences IA.
               </Alert>
               <div className="flex flex-wrap gap-2">
                 <Button size="sm" icon={ShieldAlert} onClick={() => navigate('permissions')}>Permissions</Button>

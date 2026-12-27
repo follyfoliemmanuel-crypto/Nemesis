@@ -162,7 +162,7 @@ export function FilesPage() {
     if (!selectedFile) return
     const target = renameName.trim()
     if (!target) {
-      notify('warning', 'Saisissez le nouveau nom du fichier.')
+      notify('warning', 'Saisis le nouveau nom du fichier.')
       return
     }
     void runSingle('rename', 'Renommage du fichier', () =>
@@ -173,7 +173,7 @@ export function FilesPage() {
   const move = () => {
     if (!selectedFile) return
     if (!destFolder) {
-      notify('warning', "Choisissez d'abord un dossier de destination.")
+      notify('warning', "Choisis d'abord un dossier de destination.")
       return
     }
     void runSingle('move', 'Déplacement du fichier', () => call('move_file', selectedFile, destFolder, false))
@@ -196,13 +196,13 @@ export function FilesPage() {
       <Card>
         <CardTitle
           title="Dossiers surveillés"
-          subtitle="Toutes les opérations restent dans le périmètre de ces dossiers (ou des scopes que vous avez ajoutés)."
+          subtitle="NEMESIS ne travaille que dans ces dossiers et ceux que tu as autorisés."
           icon={FolderTree}
           action={<Badge tone={folders.length ? 'success' : 'warning'}>{folders.length} dossier(s)</Badge>}
         />
         {folders.length === 0 ? (
           <Alert tone="warning" title="Aucun dossier surveillé">
-            Ajoutez un dossier dans la page Paramètres pour pouvoir analyser et classer des fichiers.
+            Ajoute un dossier dans les Réglages pour pouvoir analyser et classer des fichiers.
           </Alert>
         ) : (
           <>
@@ -241,8 +241,8 @@ export function FilesPage() {
               </Button>
             </div>
             <div className="hint mt-3">
-              Le tri réel déplace des fichiers : selon vos permissions, une confirmation vous sera demandée avant toute exécution.
-              Nettoyage des noms : {boot.config.clean_names ? 'activé' : 'désactivé'} · Détection des doublons SHA-256 : {boot.config.detect_duplicates ? 'activée' : 'désactivée'}.
+              Le tri réel déplace des fichiers : selon tes permissions, une confirmation te sera demandée avant toute exécution.
+              Nettoyage des noms : {boot.config.clean_names ? 'activé' : 'désactivé'} · Détection des doublons : {boot.config.detect_duplicates ? 'activée' : 'désactivée'}.
             </div>
           </>
         )}
@@ -269,7 +269,7 @@ export function FilesPage() {
               <EmptyState
                 icon={FolderSearch}
                 title="Aucune opération affichée"
-                description="Lancez une analyse ou un aperçu du tri : les fichiers concernés, leur catégorie, le nom nettoyé et les doublons éventuels apparaîtront ici."
+                description="Lance une analyse ou un aperçu du tri : les fichiers concernés, leur catégorie, le nom nettoyé et les doublons éventuels apparaîtront ici."
               />
             )}
           </Card>
@@ -279,7 +279,7 @@ export function FilesPage() {
           <Card>
             <CardTitle
               title="Actions sur un fichier"
-              subtitle="Choisissez un fichier situé dans un dossier surveillé."
+              subtitle="Choisis un fichier situé dans un dossier surveillé."
               icon={FileText}
               action={
                 selectedFile ? (
@@ -361,7 +361,7 @@ export function FilesPage() {
               </div>
               <div className="hint">
                 Les déplacements et renommages demandent une confirmation (sauf règle de permission modifiée).
-                Les destinations hors dossiers surveillés nécessitent d'être ajoutées au périmètre de « Déplacement des fichiers ».
+                Les destinations hors dossiers surveillés nécessitent d'être ajoutées aux dossiers de « Déplacement des fichiers ».
               </div>
             </div>
           </Card>
@@ -462,7 +462,7 @@ export function FilesPage() {
       {boot.confirmations.length > 0 && (
         <div className="flex items-center justify-between gap-3 flex-wrap rounded-2xl px-4 py-3" style={{ background: 'var(--warning-soft)', border: '1px solid color-mix(in srgb, var(--warning) 30%, transparent)' }}>
           <div className="text-[12.5px]" style={{ color: 'var(--text-primary)' }}>
-            {boot.confirmations.length} action(s) attendent votre confirmation pour s'exécuter.
+            {boot.confirmations.length} action(s) attendent ta confirmation pour s'exécuter.
           </div>
           <Button size="sm" variant="primary" icon={Eye} onClick={openConfirmations}>Examiner</Button>
         </div>

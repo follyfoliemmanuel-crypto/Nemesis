@@ -83,7 +83,7 @@ export function EnrollmentBundleView({
   const confirm = async () => {
     const clean = code.replace(/\s+/g, '')
     if (!/^\d{6}$/.test(clean)) {
-      setError("Saisissez le code TOTP à 6 chiffres généré par votre application d'authentification.")
+      setError("Saisis le code à 6 chiffres généré par ton application d'authentification.")
       return
     }
     setBusy(true)
@@ -111,7 +111,7 @@ export function EnrollmentBundleView({
       </div>
 
       <Alert tone="warning" title="Affiché une seule fois">
-        Le secret TOTP et les codes de récupération ne seront plus jamais affichés. Conservez-les maintenant dans un endroit sûr
+        Le secret TOTP et les codes de récupération ne seront plus jamais affichés. Garde-les maintenant dans un endroit sûr
         (gestionnaire de mots de passe ou papier gardé hors ligne). NEMESIS n'en garde aucune copie lisible.
       </Alert>
 
@@ -135,7 +135,7 @@ export function EnrollmentBundleView({
           <CodeBlock className="select-all break-all whitespace-pre-wrap">{bundle.totp_uri}</CodeBlock>
           <div className="hint mt-1.5">
             Algorithme : {bundle.totp_algorithm || 'SHA1'} · {bundle.totp_digits || 6} chiffres · {bundle.totp_period || 30} secondes.
-            Ajoutez ce compte dans une application TOTP compatible (Google Authenticator, Aegis, Bitwarden, etc.).
+            Ajoute ce compte dans une application TOTP compatible (Google Authenticator, Aegis, Bitwarden, etc.).
           </div>
         </div>
 
@@ -167,7 +167,7 @@ export function EnrollmentBundleView({
 
         {saved && (
           <div className="space-y-3">
-            <Field label="Code TOTP actuel (6 chiffres)" hint="Saisissez le code affiché par votre application pour confirmer l'enrôlement.">
+            <Field label="Code actuel (6 chiffres)" hint="Saisis le code affiché par ton application pour confirmer l'enrôlement.">
               <input
                 className="input font-mono-code text-[16px] tracking-[0.35em]"
                 value={code}
@@ -201,7 +201,7 @@ export function EnrollmentScreen({ onEnrolled }: { onEnrolled: () => void }) {
   const submit = async () => {
     setError(null)
     if (!username.trim()) {
-      setError("Indiquez un nom d'utilisateur pour le propriétaire.")
+      setError("Indique un nom d'utilisateur pour le propriétaire.")
       return
     }
     if (password.length < 12) {
@@ -230,8 +230,8 @@ export function EnrollmentScreen({ onEnrolled }: { onEnrolled: () => void }) {
       <AuthLayout title="Espace admin" subtitle="Enrôlement du propriétaire — double authentification">
         <EnrollmentBundleView
           bundle={bundle}
-          title="Configurer votre application d'authentification"
-          intro="Scannez ou saisissez le secret ci-dessous, puis confirmez avec le premier code TOTP pour finaliser la création du propriétaire unique."
+          title="Configurer ton application d'authentification"
+          intro="Scanne ou saisis le secret ci-dessous, puis confirme avec le premier code TOTP pour finaliser la création du propriétaire unique."
           confirmLabel="Confirmer l'enrôlement"
           onConfirmed={onEnrolled}
         />
@@ -249,14 +249,14 @@ export function EnrollmentScreen({ onEnrolled }: { onEnrolled: () => void }) {
           <div>
             <h2 className="text-[16px] font-bold" style={{ color: 'var(--text-primary)' }}>Créer le propriétaire de l'installation</h2>
             <p className="text-[12.5px] mt-1 leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
-              L’espace admin est réservé à une seule personne : vous. L’application NEMESIS reste sans compte ni mot de passe. Un nouveau couple
+              L’espace admin est réservé à une seule personne : toi. L’application NEMESIS reste sans compte ni mot de passe. Un nouveau couple
               mot de passe + TOTP sera exigé après 120 secondes pour les opérations sensibles.
             </p>
           </div>
         </div>
 
         <Alert tone="info" title="Mot de passe administrateur">
-          12 caractères minimum. Évitez les mots de passe courants, votre nom d'utilisateur ou des suites simples. Le mot de passe
+          12 caractères minimum. Évite les mots de passe courants, ton nom d'utilisateur ou des suites simples. Le mot de passe
           n'est jamais stocké en clair (dérivation scrypt + sel).
         </Alert>
 
@@ -328,12 +328,12 @@ export function LoginScreen({
   const submit = async () => {
     setError(null)
     if (!username.trim() || !password) {
-      setError("Saisissez votre nom d'utilisateur et votre mot de passe.")
+      setError("Saisis ton nom d'utilisateur et ton mot de passe.")
       return
     }
     const cleanTotp = totpCode.replace(/\s+/g, '')
     if (!cleanTotp) {
-      setError("Saisissez le code TOTP à 6 chiffres de votre application d'authentification.")
+      setError("Saisis le code à 6 chiffres de ton application d'authentification.")
       return
     }
     setBusy(true)
@@ -350,7 +350,7 @@ export function LoginScreen({
   }
 
   return (
-    <AuthLayout title="Espace admin" subtitle="Connexion du propriétaire — mot de passe + TOTP obligatoires">
+    <AuthLayout title="Espace admin" subtitle="Connexion du propriétaire — mot de passe et code à 6 chiffres">
       <Card className="p-5 md:p-6">
         <div className="flex items-start gap-3 mb-4">
           <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl" style={{ background: 'var(--accent-soft)', color: 'var(--accent)' }}>
@@ -359,7 +359,7 @@ export function LoginScreen({
           <div>
             <h2 className="text-[16px] font-bold" style={{ color: 'var(--text-primary)' }}>Authentification renforcée</h2>
             <p className="text-[12.5px] mt-1 leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
-              Cet espace est privé et protégé côté CORE Python. Les tentatives répétées sont verrouillées temporairement.
+              Cet espace est privé. Les tentatives répétées sont verrouillées temporairement.
             </p>
           </div>
         </div>
@@ -383,7 +383,7 @@ export function LoginScreen({
               autoComplete="current-password"
             />
           </Field>
-          <Field label="Code TOTP (6 chiffres)" hint="Obligatoire à chaque connexion. Utilisez un code de récupération si vous avez perdu votre application.">
+          <Field label="Code à 6 chiffres" hint="Obligatoire à chaque connexion. Utilise un code de récupération si tu as perdu ton application.">
             <input
               className="input font-mono-code text-[16px] tracking-[0.35em]"
               value={totpCode}
@@ -421,7 +421,7 @@ export function RecoverScreen({ onDone, onBack }: { onDone: (username: string) =
   const submit = async () => {
     setError(null)
     if (!recoveryCode.trim()) {
-      setError('Saisissez un code de récupération.')
+      setError('Saisis un code de récupération.')
       return
     }
     if (newPassword.length < 12) {
@@ -453,7 +453,7 @@ export function RecoverScreen({ onDone, onBack }: { onDone: (username: string) =
         <EnrollmentBundleView
           bundle={bundle}
           title="Nouveau secret TOTP après récupération"
-          intro="Le code de récupération a été consommé, tous les autres codes et toutes les sessions ont été révoqués. Enregistrez le nouveau secret TOTP et les nouveaux codes, puis confirmez avec un code TOTP."
+          intro="Le code de récupération a été consommé, tous les autres codes et toutes les sessions ont été révoqués. Enregistre le nouveau secret TOTP et les nouveaux codes, puis confirme avec un code TOTP."
           confirmLabel="Confirmer le nouvel enrôlement"
           onConfirmed={() => onDone(username)}
         />
@@ -538,12 +538,12 @@ export function ReauthModal({
   const submit = async () => {
     setError(null)
     if (!password) {
-      setError('Saisissez votre mot de passe administrateur.')
+      setError('Saisis ton mot de passe administrateur.')
       return
     }
     const clean = totpCode.replace(/\s+/g, '')
     if (!clean) {
-      setError("Saisissez le code TOTP à 6 chiffres de votre application d'authentification.")
+      setError("Saisis le code à 6 chiffres de ton application d'authentification.")
       return
     }
     setBusy(true)
@@ -562,7 +562,7 @@ export function ReauthModal({
   return (
     <Modal
       title="Réauthentification requise"
-      subtitle={`Opération sensible : confirmez à nouveau votre mot de passe et votre code TOTP. La confirmation reste valable ${windowSeconds} secondes.`}
+      subtitle={`Opération sensible : confirme à nouveau ton mot de passe et ton code à 6 chiffres. La confirmation reste valable ${windowSeconds} secondes.`}
       onClose={busy ? () => undefined : onClose}
       size="sm"
       footer={
@@ -589,7 +589,7 @@ export function ReauthModal({
             autoFocus
           />
         </Field>
-        <Field label="Code TOTP (6 chiffres)">
+        <Field label="Code à 6 chiffres">
           <input
             className="input font-mono-code text-[16px] tracking-[0.35em]"
             value={totpCode}
@@ -623,7 +623,7 @@ export function ChangePasswordModal({
   const submit = async () => {
     setError(null)
     if (!current) {
-      setError('Saisissez votre mot de passe actuel.')
+      setError('Saisis ton mot de passe actuel.')
       return
     }
     if (next.length < 12) {
@@ -636,7 +636,7 @@ export function ChangePasswordModal({
     }
     const cleanTotp = totpCode.replace(/\s+/g, '')
     if (!cleanTotp) {
-      setError("Saisissez le code TOTP à 6 chiffres.")
+      setError("Saisis le code à 6 chiffres.")
       return
     }
     setBusy(true)
@@ -653,7 +653,7 @@ export function ChangePasswordModal({
   return (
     <Modal
       title="Changer le mot de passe administrateur"
-      subtitle="Après le changement, toutes les sessions ADMIN sont révoquées : vous devrez vous reconnecter avec le nouveau mot de passe."
+      subtitle="Après le changement, toutes les sessions ADMIN sont révoquées : tu devras te reconnecter avec le nouveau mot de passe."
       onClose={busy ? () => undefined : onClose}
       size="sm"
       footer={
@@ -675,7 +675,7 @@ export function ChangePasswordModal({
         <Field label="Confirmer le nouveau mot de passe">
           <input className="input" type="password" value={confirm} onChange={(event) => setConfirm(event.target.value)} autoComplete="new-password" />
         </Field>
-        <Field label="Code TOTP (6 chiffres)">
+        <Field label="Code à 6 chiffres">
           <input
             className="input font-mono-code text-[16px] tracking-[0.35em]"
             value={totpCode}

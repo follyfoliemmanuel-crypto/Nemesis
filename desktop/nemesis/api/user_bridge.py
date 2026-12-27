@@ -318,7 +318,7 @@ class UserBridge:
 
     def ai_generate_rule(self, prompt: str, explicit_consent: bool = False) -> Dict[str, Any]:
         if not isinstance(prompt, str) or not prompt.strip():
-            return {"ok": False, "error": "Décrivez la règle souhaitée."}
+            return {"ok": False, "error": "Décris la règle souhaitée."}
         if len(prompt) > 4000:
             return {"ok": False, "error": "Description trop longue (4000 caractères maximum)."}
         consent = explicit_consent is True

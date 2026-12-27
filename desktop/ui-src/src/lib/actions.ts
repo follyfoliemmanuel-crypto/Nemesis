@@ -30,7 +30,7 @@ export function useTask() {
         const isTask = Boolean(task && typeof task === 'object' && typeof task.status === 'string')
         if (isTask && task.status === 'pending_confirmation') {
           if (!opts.silentPending) {
-            notify('info', "Confirmation requise : vérifiez la demande avant d'autoriser l'action.")
+            notify('info', "Confirmation requise : vérifie la demande avant d'autoriser l'action.")
           }
           await refresh()
           openConfirmations()

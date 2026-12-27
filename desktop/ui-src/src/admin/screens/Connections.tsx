@@ -40,7 +40,7 @@ function Hub({ status, onChange }: { status: ServicesStatusResponse; onChange: (
     <Card>
       <CardTitle
         title="Hub Cloudflare"
-        subtitle="Facultatif. Permet d’envoyer l’état de ce PC à ton propre hub."
+        subtitle="Facultatif. Relie ce PC à ton propre hub : il reçoit l’état et l’historique du PC, et peut lui envoyer des tâches."
         action={<Badge tone={services.cloud_enabled ? 'success' : 'neutral'}>{services.cloud_enabled ? 'Activé' : 'Désactivé'}</Badge>}
       />
       <form
@@ -61,10 +61,12 @@ function Hub({ status, onChange }: { status: ServicesStatusResponse; onChange: (
         {secret('cloud.hmac_secret', 'Secret de signature (HMAC)', secrets.cloud_hmac_saved)}
       </div>
       <div className="mt-4">
-        <SwitchRow title="J’accepte que l’état de ce PC soit envoyé à ce hub" checked={consent} onChange={setConsent} disabled={services.cloud_enabled} />
+        <SwitchRow title="J’accepte cette liaison avec ce hub"
+          description="Les tâches reçues respectent toujours les autorisations du client."
+          checked={consent} onChange={setConsent} disabled={services.cloud_enabled} />
         <SwitchRow
           title="Activer la connexion au hub"
-          description="Le client doit aussi autoriser l’accès réseau."
+          description="Le client doit aussi autoriser « Accès réseau » dans ses Autorisations."
           checked={services.cloud_enabled}
           disabled={busy !== null}
           onChange={async (enabled) => {

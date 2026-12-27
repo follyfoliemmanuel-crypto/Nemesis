@@ -41,7 +41,7 @@ CAPABILITIES: Dict[str, Dict[str, Any]] = {
     },
     "files.delete": {
         "label": "Suppression des fichiers",
-        "description": "Supprimer définitivement un fichier. Désactivé par défaut et non implémenté en v1.",
+        "description": "Supprimer définitivement un fichier. NEMESIS ne sait pas le faire : toujours refusé.",
         "default": "denied",
     },
     "network.access": {
@@ -71,7 +71,7 @@ CAPABILITIES: Dict[str, Dict[str, Any]] = {
     },
     "programs.execute": {
         "label": "Exécution de programmes",
-        "description": "Lancer des programmes externes ou des commandes. Toujours interdit en v1.",
+        "description": "Lancer des programmes externes ou des commandes. NEMESIS ne sait pas le faire : toujours refusé.",
         "default": "denied",
     },
 }
@@ -166,7 +166,7 @@ class PermissionManager:
             raise ValueError(f"Niveau de permission invalide : {mode}")
         if capability in LOCKED_CAPABILITIES and mode != "denied":
             raise ValueError(
-                f"La permission '{capability}' reste interdite en v1 (non implémentée pour raisons de sécurité)."
+                f"La permission '{capability}' reste interdite pour raisons de sécurité."
             )
         ceiling = self._ceiling(capability)
         if ceiling is not None and _MODE_RANK[mode] < _MODE_RANK[ceiling]:

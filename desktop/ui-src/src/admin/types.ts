@@ -160,7 +160,6 @@ export interface ModuleInfo {
   name: string
   status?: string
   description: string
-  enabled: boolean
   applied?: boolean
 }
 

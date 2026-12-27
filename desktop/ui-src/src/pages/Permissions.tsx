@@ -73,7 +73,7 @@ export function PermissionsPage() {
     const folder = await pickFolder()
     if (!folder) return
     if (perm.scopes.includes(folder)) {
-      notify('info', 'Ce dossier fait déjà partie du périmètre.')
+      notify('info', 'Ce dossier est déjà autorisé.')
       return
     }
     await changePermission(perm.capability, perm.mode, [...perm.scopes, folder])
@@ -137,8 +137,7 @@ export function PermissionsPage() {
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
                 <span className="text-[13.5px] font-semibold" style={{ color: 'var(--text-primary)' }}>{perm.label}</span>
-                <span className="font-mono-code text-[10.5px]" style={{ color: 'var(--text-muted)' }}>{perm.capability}</span>
-                {locked && <Badge tone="danger" icon={Lock}>Verrouillé en v1</Badge>}
+                {locked && <Badge tone="danger" icon={Lock}>Toujours refusé</Badge>}
                 {perm.ceiling && !locked && (
                   <Badge tone="warning" icon={Lock}>
                     Limité par l'administrateur : {MODE_LABELS[perm.ceiling].toLowerCase()}
@@ -150,7 +149,7 @@ export function PermissionsPage() {
               {supportsScopes && (
                 <div className="mt-2.5">
                   <div className="text-[11px] font-semibold uppercase tracking-wide mb-1.5" style={{ color: 'var(--text-muted)' }}>
-                    Périmètres de dossiers supplémentaires
+                    Autres dossiers autorisés
                   </div>
                   <div className="flex flex-wrap items-center gap-1.5">
                     {perm.scopes.length === 0 && (
@@ -168,7 +167,7 @@ export function PermissionsPage() {
                         <span className="truncate max-w-[240px]">{scope}</span>
                         <button
                           type="button"
-                          title="Retirer ce périmètre"
+                          title="Retirer ce dossier"
                           onClick={() => void removeScope(perm, scope)}
                           disabled={isBusy}
                           style={{ background: 'none', border: 'none', color: 'var(--text-muted)', cursor: 'pointer', padding: 2, display: 'inline-flex' }}
@@ -198,13 +197,13 @@ export function PermissionsPage() {
                   disabled={disabled}
                   title={
                     locked && mode !== 'denied'
-                      ? 'Cette capacité est verrouillée en v1 pour raisons de sécurité.'
+                      ? 'NEMESIS ne sait pas faire cette action. Elle reste refusée pour ta sécurité.'
                       : overLimit
                         ? "L'administrateur de ce PC ne permet pas ce choix."
                         : undefined
                   }
                   onClick={() => { if (!active) void changePermission(perm.capability, mode, perm.scopes) }}
-                  className="rounded-lg px-3 py-1.5 text-[12px] font-semibold transition-all"
+                  className="rounded-[var(--radius-control)] px-3 py-1.5 text-[12px] font-semibold transition-all"
                   style={{
                     background: active
                       ? tone === 'success'
@@ -268,14 +267,14 @@ export function PermissionsPage() {
       <Alert tone="info" title="Le mode le plus restrictif l'emporte toujours">
         Une limite fixée par l'administrateur s'applique toujours, même à une règle automatique. Une règle « automatique » que tu
         crées se passe de ta confirmation, mais jamais d'un refus. La suppression définitive de fichiers
-        et l'exécution de programmes restent interdites en v1, même si tu modifies les autres réglages.
+        et l'exécution de programmes restent interdites, même si tu modifies les autres réglages.
       </Alert>
 
       {pending.length > 0 && (
         <Card>
           <CardTitle
             title="Confirmations en attente"
-            subtitle="Ces actions sensibles ne s'exécuteront qu'après votre accord explicite."
+            subtitle="Ces actions sensibles ne s'exécuteront qu'après ton accord explicite."
             icon={BellRing}
             action={<Badge tone="warning">{pending.length}</Badge>}
           />
@@ -330,7 +329,7 @@ export function PermissionsPage() {
           <Card>
             <CardTitle
               title="Réseau, IA et système"
-              subtitle="Les services distants sont refusés par défaut : rien n'est envoyé sans votre autorisation."
+              subtitle="Les services distants sont refusés par défaut : rien n'est envoyé sans ton autorisation."
               icon={Globe}
             />
             <div className="space-y-2.5">{systemCaps.map(renderRow)}</div>

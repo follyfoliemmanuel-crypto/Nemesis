@@ -353,7 +353,7 @@ class TaskExecutor:
     ) -> Dict[str, Any]:
         description = (
             f"Action demandée : {ACTION_LABELS.get(action, action)}. "
-            "Vérifiez les chemins concernés avant d'autoriser."
+            "Vérifie les chemins concernés avant d'autoriser."
         )
         if rule_id and self.notifier is not None:
             self.notifier("Une automatisation attend ton accord", ACTION_LABELS.get(action, action))

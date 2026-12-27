@@ -83,8 +83,8 @@ export function AIPage() {
         <div className="xl:col-span-8 space-y-4">
           <Card>
             <CardTitle
-              title="Intelligence artificielle"
-              subtitle="L'IA de NEMESIS est configurée une fois pour toutes par l’espace admin. Vous en profitez pleinement sans jamais saisir de clé ni de paramètre technique."
+              title="Fournisseur d’IA"
+              subtitle="L'IA de NEMESIS est configurée une fois pour toutes par l’espace admin. Tu en profites pleinement sans jamais saisir de clé ni de paramètre technique."
               icon={BrainCircuit}
               action={
                 <Badge tone={!configured ? 'neutral' : ai.available ? 'success' : 'warning'}>
@@ -129,7 +129,7 @@ export function AIPage() {
                 <Alert tone={configured ? 'warning' : 'info'} title={configured ? 'IA indisponible' : 'IA non configurée'}>
                   {ai.message || statusHint}{' '}
                   {configured
-                    ? 'Le mode local (tri, règles, rapports, surveillance) reste entièrement fonctionnel. Si le problème persiste, contactez le propriétaire de l’installation (espace admin).'
+                    ? 'Le mode local (tri, règles, rapports, surveillance) reste entièrement fonctionnel. Si le problème persiste, contacte le propriétaire de l’installation (espace admin).'
                     : 'Le tri, la surveillance, les règles et les rapports fonctionnent sans IA. Le propriétaire de l’installation peut activer un fournisseur dans l’espace admin.'}
                 </Alert>
               )}
@@ -138,7 +138,7 @@ export function AIPage() {
                 <>
                   <Alert tone="warning" title="Données transmises au fournisseur distant">
                     {ai.disclosure ||
-                      "En utilisant l'intelligence artificielle, le texte de vos messages est transmis au fournisseur configuré. NEMESIS n'envoie jamais vos fichiers automatiquement."}
+                      "En utilisant l'intelligence artificielle, le texte de tes messages est transmis au fournisseur configuré. NEMESIS n'envoie jamais tes fichiers automatiquement."}
                   </Alert>
                   <div
                     className="flex items-start gap-3 rounded-xl px-3.5 py-3"
@@ -167,13 +167,13 @@ export function AIPage() {
           <Card>
             <CardTitle
               title="Mes préférences IA"
-              subtitle="Ces réglages sont propres à votre profil local. Ils ne modifient jamais la configuration technique gérée par l’espace admin."
+              subtitle="Ces réglages sont propres à ton profil local. Ils ne modifient jamais la configuration technique gérée par l’espace admin."
               icon={Save}
             />
             <div className="divide-y" style={{ borderColor: 'var(--border-subtle)' }}>
               <SwitchRow
                 title="Conserver l'historique des échanges avec l'IA"
-                description="L'historique reste stocké uniquement dans la base locale NEMESIS de votre profil. Vous pouvez l'effacer à tout moment."
+                description="L'historique reste stocké uniquement dans la base locale NEMESIS de ton profil. Tu peux l'effacer à tout moment."
                 checked={memoryEnabled}
                 onChange={setMemoryEnabled}
               />
@@ -189,7 +189,7 @@ export function AIPage() {
           <Card>
             <CardTitle
               title="Mémoire locale des conversations"
-              subtitle="Les messages mémorisés ne sont jamais stockés ailleurs que dans votre base locale."
+              subtitle="Les messages mémorisés ne sont jamais stockés ailleurs que dans ta base locale."
               icon={BrainCircuit}
               action={
                 <Button
@@ -209,7 +209,7 @@ export function AIPage() {
               <EmptyState
                 icon={Sparkles}
                 title="Aucune conversation mémorisée"
-                description="Discutez avec l'assistant NEMESIS : si la mémoire est activée, vos échanges apparaîtront ici."
+                description="Discute avec l'assistant NEMESIS : si la mémoire est activée, tes échanges apparaîtront ici."
                 action={
                   <Button size="sm" icon={Bot} onClick={() => navigate('assistant')}>
                     Ouvrir l'assistant
@@ -226,7 +226,7 @@ export function AIPage() {
                   >
                     <div className="flex items-center justify-between gap-2 text-[11px]" style={{ color: 'var(--text-muted)' }}>
                       <span className="font-semibold uppercase tracking-wide">
-                        {message.role === 'user' ? 'Vous' : boot.config.assistant_name}
+                        {message.role === 'user' ? 'Toi' : boot.config.assistant_name}
                       </span>
                       <span>{message.created_at ? formatDateTime(message.created_at) : ''}</span>
                     </div>
@@ -293,7 +293,7 @@ export function AIPage() {
           </Card>
 
           <Card>
-            <CardTitle title="Protection de vos données" subtitle="Principes appliqués par NEMESIS." icon={KeyRound} />
+            <CardTitle title="Protection de tes données" subtitle="Principes appliqués par NEMESIS." icon={KeyRound} />
             <ul className="space-y-3 text-[12.5px] leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
               <li className="flex gap-2.5">
                 <Lock size={15} className="shrink-0 mt-0.5" style={{ color: 'var(--success)' }} />
@@ -304,7 +304,7 @@ export function AIPage() {
               </li>
               <li className="flex gap-2.5">
                 <ShieldCheck size={15} className="shrink-0 mt-0.5" style={{ color: 'var(--success)' }} />
-                <span>Aucun fichier n'est envoyé automatiquement à un fournisseur d'IA. Seuls les textes que vous tapez dans l'assistant sont transmis, après confirmation.</span>
+                <span>Aucun fichier n'est envoyé automatiquement à un fournisseur d'IA. Seuls les textes que tu tapes dans l'assistant sont transmis, après confirmation.</span>
               </li>
               <li className="flex gap-2.5">
                 <ShieldCheck size={15} className="shrink-0 mt-0.5" style={{ color: 'var(--success)' }} />
@@ -312,7 +312,7 @@ export function AIPage() {
               </li>
               <li className="flex gap-2.5">
                 <ShieldCheck size={15} className="shrink-0 mt-0.5" style={{ color: 'var(--success)' }} />
-                <span>Les fournisseurs distants exigent votre consentement explicite ainsi que les permissions « Services IA externes » et « Accès réseau ».</span>
+                <span>Les fournisseurs distants exigent ton consentement explicite ainsi que les permissions « Services IA externes » et « Accès réseau ».</span>
               </li>
             </ul>
           </Card>

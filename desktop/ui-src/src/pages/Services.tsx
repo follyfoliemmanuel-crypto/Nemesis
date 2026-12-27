@@ -82,14 +82,14 @@ export function ServicesPage() {
   const modules = [
     {
       name: 'Surveillance des dossiers',
-      description: 'Détection locale des nouveaux fichiers (watchdog, repli scrutation).',
+      description: 'Détection locale des nouveaux fichiers en temps réel.',
       icon: FolderOpen,
       active: boot.watcher.mode !== 'stopped',
       status: boot.watcher.mode === 'stopped' ? 'Arrêtée' : `${boot.dashboard.watcher.watched_folders.length} dossier(s)`,
       local: true,
     },
     {
-      name: 'Tri, renommage & doublons SHA-256',
+      name: 'Tri, renommage et doublons',
       description: 'Classement par catégorie, nettoyage des noms, annulation par lot.',
       icon: Archive,
       active: true,
@@ -98,14 +98,14 @@ export function ServicesPage() {
     },
     {
       name: 'Analyse PDF & Excel',
-      description: 'Extraction de texte PDF (pypdf) et rapports de feuilles Excel (openpyxl).',
+      description: 'Texte des PDF et rapports des classeurs Excel.',
       icon: FileSpreadsheet,
       active: true,
       status: 'Disponible hors ligne',
       local: true,
     },
     {
-      name: 'Moteur de règles & planificateur cron',
+      name: 'Règles et horaires',
       description: 'Déclencheurs fichier, horaires (fuseau local) et manuels, exécutés sur ce PC.',
       icon: ListChecks,
       active: true,
@@ -114,7 +114,7 @@ export function ServicesPage() {
     },
     {
       name: 'IA locale (Ollama)',
-      description: 'Modèle exécuté sur 127.0.0.1, sans compte ni Internet.',
+      description: 'IA installée sur ce PC, sans compte ni Internet.',
       icon: Bot,
       active: isLocalAi,
       status: isLocalAi ? (ai.available ? (ai.provider_label || 'Configurée') : 'Indisponible') : 'Inactive',
@@ -130,7 +130,7 @@ export function ServicesPage() {
     },
     {
       name: 'Hub Cloud NEMESIS',
-      description: 'Synchronisation facultative (heartbeat, journaux, tâches distantes contrôlées localement).',
+      description: 'Liaison facultative avec un hub : état du PC, historique et tâches à distance, toujours soumises à tes autorisations.',
       icon: services.cloud.available ? Cloud : CloudOff,
       active: services.cloud.available,
       status: services.cloud.available
@@ -142,7 +142,7 @@ export function ServicesPage() {
     },
     {
       name: 'Mises à jour GitHub',
-      description: 'Vérification facultative des releases et téléchargement vérifié par SHA-256. Jamais d’installation silencieuse.',
+      description: 'Recherche des nouvelles versions et contrôle du fichier téléchargé. Jamais d’installation silencieuse.',
       icon: Download,
       active: services.update.enabled,
       status: services.update.enabled
@@ -165,8 +165,7 @@ export function ServicesPage() {
             <Server size={22} />
           </span>
           <div className="flex-1 min-w-0">
-            <h1 className="text-xl font-bold" style={{ color: 'var(--text-primary)' }}>Services et extensions</h1>
-            <p className="text-[13px] mt-1 max-w-3xl leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
+            <p className="text-[13px] max-w-3xl leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
               NEMESIS fonctionne à 100 % en local. Les services ci-dessous sont des <strong style={{ color: 'var(--text-primary)' }}>extensions facultatives</strong> :
               aucun n'est activé sans autorisation explicite. Leur configuration technique est réservée au propriétaire de l'installation
               dans <strong style={{ color: 'var(--text-primary)' }}>l’espace admin</strong>.
@@ -182,7 +181,7 @@ export function ServicesPage() {
             </div>
           </div>
           <div className="flex flex-col gap-2 shrink-0">
-            <Button icon={ShieldCheck} onClick={() => navigate('permissions')}>Permissions réseau & IA</Button>
+            <Button icon={ShieldCheck} onClick={() => navigate('permissions')}>Autorisations réseau et IA</Button>
             <Button variant="ghost" icon={RefreshCw} loading={busy} onClick={() => void reloadAll()}>Actualiser l'état</Button>
           </div>
         </div>
@@ -258,7 +257,7 @@ export function ServicesPage() {
                 <div className="text-[12px] mt-1.5 leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
                   {services.update.enabled
                     ? "NEMESIS te prévient quand une nouvelle version sort. Elle est vérifiée, puis installée seulement après ton clic."
-                    : "La vérification des mises à jour n'est pas activée. Votre version actuelle continue de fonctionner normalement, y compris hors ligne."}
+                    : "La vérification des mises à jour n'est pas activée. Ta version actuelle continue de fonctionner normalement, y compris hors ligne."}
                 </div>
               </div>
 
@@ -360,10 +359,10 @@ export function ServicesPage() {
           </Card>
 
           <Card>
-            <CardTitle title="Informations d'exécution" subtitle="Rappel des engagements local-first." icon={Info} />
+            <CardTitle title="Informations d'exécution" subtitle="Ce que NEMESIS garantit." icon={Info} />
             <ul className="space-y-2.5 text-[12px] leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
               <li className="flex gap-2"><ShieldCheck size={15} className="shrink-0 mt-0.5" style={{ color: 'var(--success)' }} /> Aucune requête réseau si le mode connecté, l'IA distante et les mises à jour sont désactivés.</li>
-              <li className="flex gap-2"><ShieldCheck size={15} className="shrink-0 mt-0.5" style={{ color: 'var(--success)' }} /> Aucun transfert silencieux : chaque service distant indique les données concernées et demande votre accord.</li>
+              <li className="flex gap-2"><ShieldCheck size={15} className="shrink-0 mt-0.5" style={{ color: 'var(--success)' }} /> Aucun transfert silencieux : chaque service distant indique les données concernées et demande ton accord.</li>
               <li className="flex gap-2"><CheckCircle2 size={15} className="shrink-0 mt-0.5" style={{ color: 'var(--success)' }} /> Open source sous licence AGPL-3.0-or-later · version {services.app.version || boot.app.version}.</li>
             </ul>
             <div className="mt-4 flex flex-wrap gap-2">

@@ -31,9 +31,9 @@ const SUGGESTIONS = [
 const REASON_HINTS: Record<string, string> = {
   no_provider: "Aucun fournisseur IA n'est configuré sur cet ordinateur. Le propriétaire de l'installation peut l'activer dans l’espace admin.",
   disabled: 'Le service IA est temporairement désactivé par le propriétaire de l’installation.',
-  permission_denied: 'Autorisez « Services IA externes » et « Accès réseau » dans la page Permissions.',
+  permission_denied: 'Autorise « Services IA externes » et « Accès réseau » dans la page Autorisations.',
   offline: 'Aucune connexion Internet : le fournisseur IA distant est indisponible. Le mode local reste pleinement fonctionnel.',
-  quota_exceeded: "La limite quotidienne d'utilisation de l'IA est atteinte. Réessayez demain.",
+  quota_exceeded: "La limite quotidienne d'utilisation de l'IA est atteinte. Réessaie demain.",
 }
 
 export function AssistantPage() {
@@ -106,7 +106,7 @@ export function AssistantPage() {
       return
     }
     if (external && (needsAck || !consent)) {
-      notify('warning', "Confirmez explicitement l'envoi de ce message au fournisseur distant.")
+      notify('warning', "Confirme explicitement l'envoi de ce message au fournisseur distant.")
       return
     }
     setError(null)
@@ -189,13 +189,13 @@ export function AssistantPage() {
               <div className="h-full flex flex-col items-center justify-center text-center py-8">
                 <img src="./logo.png" alt="" className="h-16 w-16 object-contain robot-glow mb-3" />
                 <div className="text-sm font-semibold" style={{ color: 'var(--text-primary)' }}>
-                  Comment puis-je vous aider ?
+                  Comment puis-je t’aider ?
                 </div>
                 <p className="text-xs mt-1.5 max-w-md leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
                   {configured && ai.available
                     ? external
-                      ? 'Vos messages ne sont envoyés au fournisseur choisi que lorsque vous le confirmez explicitement. Vos fichiers ne sont jamais transmis automatiquement.'
-                      : 'Votre modèle local répond sans quitter ce PC.'
+                      ? 'Tes messages ne sont envoyés au fournisseur choisi que lorsque tu le confirmes explicitement. Tes fichiers ne sont jamais transmis automatiquement.'
+                      : 'Ton modèle local répond sans quitter ce PC.'
                     : configured
                       ? reasonHint
                       : "L'intelligence artificielle n'est pas encore configurée sur cet ordinateur. Le mode local reste entièrement fonctionnel sans elle."}
@@ -294,7 +294,7 @@ export function AssistantPage() {
                       Consentement de transmission requis
                     </div>
                     <div className="text-[12px] leading-relaxed mb-2" style={{ color: 'var(--text-secondary)' }}>
-                      {ai.disclosure || `Vos messages seront transmis à ${ai.provider_label}. NEMESIS n'envoie jamais vos fichiers automatiquement.`}
+                      {ai.disclosure || `Tes messages seront transmis à ${ai.provider_label}. NEMESIS n'envoie jamais tes fichiers automatiquement.`}
                     </div>
                     <label className="flex items-start gap-2 cursor-pointer text-[12px] leading-snug" style={{ color: 'var(--text-secondary)' }}>
                       <input type="checkbox" className="mt-0.5" checked={ai.consent_acknowledged} disabled={savingConsent} onChange={(event) => void acceptConsent(event.target.checked)} />
@@ -319,7 +319,7 @@ export function AssistantPage() {
                   <textarea
                     className="textarea resize-none"
                     rows={2}
-                    placeholder={`Écrivez à ${boot.config.assistant_name}…`}
+                    placeholder={`Écris à ${boot.config.assistant_name}…`}
                     value={input}
                     onChange={(event) => setInput(event.target.value)}
                     onKeyDown={(event) => {
@@ -346,7 +346,7 @@ export function AssistantPage() {
 
       <div className="xl:col-span-4 space-y-4">
         <Card>
-          <CardTitle title="Confidentialité & IA" subtitle="Ce qui est partagé, et seulement quand vous le décidez." icon={ShieldAlert} />
+          <CardTitle title="Confidentialité & IA" subtitle="Ce qui est partagé, et seulement quand tu le décides." icon={ShieldAlert} />
           <div className="space-y-3">
             {!configured ? (
               <Alert tone="success" title="Aucune IA active">
@@ -354,11 +354,11 @@ export function AssistantPage() {
               </Alert>
             ) : external ? (
               <Alert tone={ai.available ? 'warning' : 'info'} title="Fournisseur distant">
-                {ai.disclosure || `Le texte de vos messages est transmis à ${ai.provider_label}. NEMESIS n'envoie jamais vos fichiers automatiquement.`}
+                {ai.disclosure || `Le texte de tes messages est transmis à ${ai.provider_label}. NEMESIS n'envoie jamais tes fichiers automatiquement.`}
               </Alert>
             ) : (
               <Alert tone="success" title="Modèle local">
-                Les messages sont traités sur votre machine. Aucune donnée ne quitte ce PC.
+                Les messages sont traités sur ta machine. Aucune donnée ne quitte ce PC.
               </Alert>
             )}
             <div className="space-y-2 text-[12.5px]" style={{ color: 'var(--text-secondary)' }}>
@@ -400,15 +400,15 @@ export function AssistantPage() {
         </Card>
 
         <Card>
-          <CardTitle title="Ce que l'assistant peut faire" subtitle="Sans IA, NEMESIS automatise déjà vos tâches locales." icon={Sparkles} />
+          <CardTitle title="Ce que l'assistant peut faire" subtitle="Sans IA, NEMESIS automatise déjà tes tâches locales." icon={Sparkles} />
           <ul className="space-y-2.5 text-[12.5px]" style={{ color: 'var(--text-secondary)' }}>
-            <li>• Surveiller vos dossiers et appliquer vos règles locales.</li>
+            <li>• Surveiller tes dossiers et appliquer tes règles locales.</li>
             <li>• Trier, renommer et déplacer des fichiers avec confirmation et annulation.</li>
             <li>• Analyser des PDF et classeurs Excel pour produire des rapports.</li>
             <li>• Générer des brouillons de règles (avec IA) puis les valider avant enregistrement.</li>
           </ul>
           <div className="mt-4">
-            <Button size="sm" icon={Sparkles} onClick={() => navigate('workflows')}>Créer un workflow</Button>
+            <Button size="sm" icon={Sparkles} onClick={() => navigate('workflows')}>Créer une automatisation</Button>
           </div>
         </Card>
       </div>

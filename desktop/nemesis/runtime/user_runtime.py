@@ -38,6 +38,7 @@ class UserRuntime:
             ai_gateway=core.ai_gateway(),
             profile_id=self.profile.id,
             update_settings_provider=lambda: core.global_config().load().get("services") or {},
+            cloud_secrets=core.secrets_store(),
         )
         if start:
             self.start()

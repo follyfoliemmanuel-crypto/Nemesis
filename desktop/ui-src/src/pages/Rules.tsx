@@ -16,7 +16,7 @@ import {
 } from 'lucide-react'
 import { call } from '../lib/bridge'
 import { errMessage, useApp } from '../lib/app-context'
-import { actionSummary, conditionSummary, formatDateTime, relativeTime, statusLabel, triggerLabel } from '../lib/format'
+import { actionSummary, conditionSummary, formatDateTime, relativeTime, scheduleText, statusLabel, triggerLabel } from '../lib/format'
 import type { Rule, RuleDraft, RuleRun } from '../types'
 import { Alert, Badge, Button, Card, CardTitle, EmptyState, IconButton, Modal, Toggle } from '../components/ui'
 import { RuleEditor } from '../components/RuleEditor'
@@ -147,7 +147,7 @@ export function RulesPage() {
       <Card>
         <CardTitle
           title="Moteur de règles local"
-          subtitle="Chaque règle combine un déclencheur, des conditions, une action sûre et un périmètre. Elles s'exécutent sur votre PC, même hors ligne."
+          subtitle="Chaque règle combine un déclencheur, des conditions, une action sûre et des dossiers. Elles s'exécutent sur ton PC, même hors ligne."
           icon={ListChecks}
           action={
             <Button variant="primary" icon={Plus} onClick={() => setEditing('new')}>
@@ -181,13 +181,13 @@ export function RulesPage() {
           <EmptyState
             icon={ListChecks}
             title="Aucune règle définie"
-            description="Créez votre première règle pour automatiser le classement, l'analyse ou la notification lors de nouveaux fichiers."
+            description="Crée ta première règle pour automatiser le classement, l'analyse ou la notification lors de nouveaux fichiers."
             action={<Button variant="primary" icon={Plus} onClick={() => setEditing('new')}>Créer une règle</Button>}
           />
         </Card>
       ) : filtered.length === 0 ? (
         <Card>
-          <EmptyState icon={ListChecks} title="Aucune règle dans cette catégorie" description="Changez de filtre ou créez une nouvelle règle." />
+          <EmptyState icon={ListChecks} title="Aucune règle dans cette catégorie" description="Change de filtre ou crée une nouvelle règle." />
         </Card>
       ) : (
         <div className="space-y-3">
@@ -236,7 +236,7 @@ export function RulesPage() {
                           <div className="mt-0.5" style={{ color: 'var(--text-primary)' }}>{actionSummary(rule)}</div>
                         </div>
                         <div className="rounded-xl px-3 py-2" style={{ background: 'var(--bg-elevated)' }}>
-                          <div className="text-[10.5px] uppercase tracking-wide" style={{ color: 'var(--text-muted)' }}>Périmètre</div>
+                          <div className="text-[10.5px] uppercase tracking-wide" style={{ color: 'var(--text-muted)' }}>Dossiers concernés</div>
                           <div className="mt-0.5 truncate" style={{ color: 'var(--text-primary)' }} title={(rule.scope?.folders || []).join(', ')}>
                             {rule.scope?.folders?.length ? `${rule.scope.folders.length} dossier(s) défini(s)` : 'Tous les dossiers surveillés'}
                           </div>
@@ -359,7 +359,7 @@ export function RulesPage() {
       {deleting && (
         <Modal
           title="Supprimer la règle ?"
-          subtitle="Seule la règle est supprimée : vos fichiers et l'historique d'activité sont conservés."
+          subtitle="Seule la règle est supprimée : tes fichiers et l'historique d'activité sont conservés."
           onClose={() => setDeleting(null)}
           size="sm"
           footer={
@@ -485,7 +485,7 @@ export function AutomationsPage() {
 
       {boot.config.auto_organize && (
         <Alert tone="warning" title="Organisation automatique activée">
-          Chaque nouveau fichier détecté déclenche un classement du dossier concerné. Une confirmation peut être demandée selon vos permissions. Vous pouvez désactiver cette option dans Paramètres.
+          Chaque nouveau fichier détecté déclenche un classement du dossier concerné. Une confirmation peut être demandée selon tes permissions. Tu peux désactiver cette option dans les Réglages.
         </Alert>
       )}
 
@@ -494,16 +494,16 @@ export function AutomationsPage() {
           <Card>
             <CardTitle
               title="Automatisations déclenchées"
-              subtitle="Sur nouveau fichier ou selon une planification cron locale."
+              subtitle="À l’arrivée d’un fichier ou à heure fixe."
               icon={Zap}
-              action={<Button size="sm" icon={Plus} onClick={() => navigate('workflows')}>Nouveau workflow</Button>}
+              action={<Button size="sm" icon={Plus} onClick={() => navigate('workflows')}>Nouvelle automatisation</Button>}
             />
             {autoRules.length === 0 ? (
               <EmptyState
                 icon={Zap}
                 title="Aucune automatisation définie"
-                description="Créez une règle sur nouveau fichier ou planifiée pour laisser NEMESIS travailler en arrière-plan."
-                action={<Button variant="primary" icon={Plus} onClick={() => navigate('workflows')}>Créer un workflow</Button>}
+                description="Crée une règle sur nouveau fichier ou planifiée pour laisser NEMESIS travailler en arrière-plan."
+                action={<Button variant="primary" icon={Plus} onClick={() => navigate('workflows')}>Créer une automatisation</Button>}
               />
             ) : (
               <div className="space-y-2.5">
@@ -546,12 +546,12 @@ export function AutomationsPage() {
           <Card>
             <CardTitle
               title="Actions manuelles"
-              subtitle="Règles que vous déclenchez vous-même depuis cette page ou la liste des règles."
+              subtitle="Règles que tu déclenches toi-même depuis cette page ou la liste des règles."
               icon={Hand}
               action={<Button size="sm" variant="ghost" icon={ListChecks} onClick={() => navigate('rules')}>Gérer les règles</Button>}
             />
             {manualRules.length === 0 ? (
-              <div className="hint">Aucune règle manuelle. Toutes vos règles se déclenchent automatiquement ou depuis la page Gestion des règles.</div>
+              <div className="hint">Aucune règle manuelle. Toutes tes règles se déclenchent automatiquement ou depuis la page Mes règles.</div>
             ) : (
               <div className="space-y-2">
                 {manualRules.map((rule) => (
@@ -571,18 +571,18 @@ export function AutomationsPage() {
 
         <div className="xl:col-span-4 space-y-4">
           <Card>
-            <CardTitle title="Planificateur local" subtitle="Aucun serveur, aucun compte : le cron tourne dans NEMESIS." icon={CalendarClock} />
+            <CardTitle title="Horaires" subtitle="NEMESIS lance ces règles tout seul, sur ce PC." icon={CalendarClock} />
             {scheduled.length === 0 ? (
               <div className="hint">
-                Aucune règle planifiée active. Exemple : « 0 9 * * 1-5 » pour lancer une règle chaque matin en semaine à 9h.
+                Aucune règle planifiée active. Exemple : du lundi au vendredi à 9 h 00.
               </div>
             ) : (
               <div className="space-y-2.5">
                 {scheduled.map((rule) => (
                   <div key={rule.id} className="rounded-xl px-3 py-2.5" style={{ background: 'var(--bg-elevated)', border: '1px solid var(--border-subtle)' }}>
                     <div className="text-[12.5px] font-semibold" style={{ color: 'var(--text-primary)' }}>{rule.name}</div>
-                    <div className="font-mono-code text-[11px] mt-0.5" style={{ color: 'var(--accent)' }}>
-                      {String(rule.trigger.cron ?? '')} · {String(rule.trigger.timezone ?? 'UTC')}
+                    <div className="text-[11px] mt-0.5" style={{ color: 'var(--accent)' }}>
+                      {scheduleText(String(rule.trigger.cron ?? ''))} ({String(rule.trigger.timezone ?? 'UTC')})
                     </div>
                     <div className="text-[11px] mt-1" style={{ color: 'var(--text-secondary)' }}>
                       Prochaine : {formatDateTime(rule.next_run_at)}

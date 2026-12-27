@@ -108,7 +108,7 @@ def _resolve_tz(tz_name: str | None):
         return ZoneInfo(tz_name)
     except (ZoneInfoNotFoundError, ValueError) as exc:
         raise ValueError(
-            f"Fuseau horaire inconnu : {tz_name} (installez le paquet 'tzdata' si nécessaire)."
+            f"Fuseau horaire inconnu : {tz_name} (installe le paquet 'tzdata' si nécessaire)."
         ) from exc
 
 

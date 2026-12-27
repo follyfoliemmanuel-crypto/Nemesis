@@ -30,7 +30,7 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, { error: E
               <h1 className="text-[16px] font-bold" style={{ color: 'var(--text-primary)' }}>Une erreur d'affichage est survenue</h1>
             </div>
             <p className="text-[12.5px] mb-3" style={{ color: 'var(--text-secondary)' }}>
-              Vos fichiers, règles et données locales ne sont pas affectés. Rechargez l'interface pour continuer.
+              Tes fichiers, règles et données locales ne sont pas affectés. Recharge l'interface pour continuer.
             </p>
             <pre className="code-block mb-4 max-h-40 overflow-y-auto whitespace-pre-wrap">{this.state.error.message}</pre>
             <Button variant="primary" icon={RefreshCw} onClick={() => window.location.reload()}>

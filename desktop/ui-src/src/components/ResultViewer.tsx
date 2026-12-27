@@ -45,7 +45,7 @@ export function ResultViewer({ result }: { result: ResultRecord | null | undefin
             <Badge tone="info">{operations.length} fichier(s)</Badge>
             {typeof result.duplicates_detected === 'number' && (
               <Badge tone={Number(result.duplicates_detected) > 0 ? 'warning' : 'neutral'} icon={Copy}>
-                {String(result.duplicates_detected)} doublon(s) SHA-256
+                {String(result.duplicates_detected)} doublon(s)
               </Badge>
             )}
             {typeof result.moved_count === 'number' && result.dry_run !== true && (

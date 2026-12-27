@@ -71,6 +71,7 @@ class NemesisService:
         ai_gateway: Optional[Any] = None,
         profile_id: str = "local",
         update_settings_provider: Optional[Callable[[], Dict[str, Any]]] = None,
+        cloud_secrets: Optional[Any] = None,
     ) -> None:
         self._update_settings_provider = update_settings_provider
         self._profile_id = str(profile_id or "local")
@@ -111,6 +112,8 @@ class NemesisService:
             self.network,
             self._save_config,
             self._execute_cloud_task,
+            admin_settings=update_settings_provider if cloud_secrets is not None else None,
+            admin_secrets=cloud_secrets,
         )
         self._seed_defaults()
 
@@ -487,7 +490,7 @@ class NemesisService:
         if "watched_folders" in data:
             folders = self._normalize_folders(data["watched_folders"])
             if not folders:
-                raise ValueError("Sélectionnez au moins un dossier à surveiller.")
+                raise ValueError("Sélectionne au moins un dossier à surveiller.")
             self.config["watched_folders"] = folders
             changed.append("watched_folders")
         for key in ("auto_organize", "clean_names", "detect_duplicates", "dry_run_default"):
@@ -519,7 +522,7 @@ class NemesisService:
         folder_input = payload.get("watched_folders") or self.config.get("watched_folders") or ["~/Downloads"]
         folders = self._normalize_folders(folder_input)
         if not folders:
-            raise ValueError("Sélectionnez au moins un dossier à surveiller pour continuer.")
+            raise ValueError("Sélectionne au moins un dossier à surveiller pour continuer.")
         name = str(payload.get("assistant_name") or "NEMESIS").strip()[:40] or "NEMESIS"
         theme = str(payload.get("theme") or self.config.get("theme") or "dark")
         if theme not in ("dark", "light"):
@@ -884,7 +887,7 @@ class NemesisService:
         if not status["cloud_enabled"]:
             raise ValueError("Le mode connecté est désactivé.")
         if status["network_permission"] != "allowed":
-            raise ValueError("Autorisez « Accès réseau » avant de synchroniser.")
+            raise ValueError("Autorise « Accès réseau » avant de synchroniser.")
         self.network.check_now()
         if not self.network.status().get("online"):
             return {"ok": False, "error": "Hors ligne : le mode local continue de fonctionner."}
@@ -977,7 +980,7 @@ class NemesisService:
             return {"enabled": False, "message": "La vérification des mises à jour est désactivée."}
         repo = str(svc.get("update_repo") or "")
         if not repo:
-            raise ValueError("Renseignez le dépôt GitHub des releases.")
+            raise ValueError("Renseigne le dépôt GitHub des releases.")
         if self.permissions.check("updates.check") == "denied":
             raise ValueError("Permission « Mises à jour de NEMESIS » refusée.")
         if not self.network.status().get("online"):
@@ -1077,7 +1080,7 @@ class NemesisService:
 
     def wipe_local_data(self, confirmation: str, keep_config: bool = True, keep_reports: bool = False) -> Dict[str, Any]:
         if str(confirmation).strip().upper() != "EFFACER":
-            raise ValueError("Saisissez EFFACER pour confirmer l'effacement des données locales.")
+            raise ValueError("Saisis EFFACER pour confirmer l'effacement des données locales.")
         result = backup_module.wipe_local_data(
             self.db, self.config_path, self.paths, keep_config=bool(keep_config), keep_reports=bool(keep_reports)
         )

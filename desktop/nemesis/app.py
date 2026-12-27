@@ -231,7 +231,7 @@ def resolve_ui_url(admin: bool = False) -> str:
     if not page_path.exists():
         raise FileNotFoundError(
             f"Interface compilée introuvable (desktop/ui-dist/{page}). "
-            "Exécutez 'npm run build' dans desktop/ui-src."
+            "Exécute 'npm run build' dans desktop/ui-src."
         )
     return page_path.as_uri()
 

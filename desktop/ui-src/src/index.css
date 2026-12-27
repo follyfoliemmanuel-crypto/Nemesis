@@ -11,6 +11,8 @@
   --bg-hover: #eef2fa;
   --border-subtle: #e3e8f2;
   --border-strong: #cbd5e5;
+  /* Un seul arrondi pour les boutons, champs et onglets. */
+  --radius-control: 10px;
   --text-primary: #0b1220;
   --text-secondary: #5f6b82;
   --text-muted: #8792a8;
@@ -155,7 +157,7 @@ body {
   align-items: center;
   justify-content: center;
   gap: 8px;
-  border-radius: 11px;
+  border-radius: var(--radius-control);
   padding: 8px 14px;
   font-weight: 600;
   font-size: 13px;
@@ -207,11 +209,11 @@ body {
 .btn-sm {
   padding: 6px 10px;
   font-size: 12px;
-  border-radius: 9px;
+  border-radius: var(--radius-control);
 }
 .btn-icon {
   padding: 8px;
-  border-radius: 10px;
+  border-radius: var(--radius-control);
 }
 
 .input,
@@ -220,7 +222,7 @@ body {
   width: 100%;
   background: var(--bg-input);
   border: 1px solid var(--border-subtle);
-  border-radius: 11px;
+  border-radius: var(--radius-control);
   padding: 9px 12px;
   color: var(--text-primary);
   font-size: 13px;
@@ -311,7 +313,7 @@ body {
   align-items: center;
   gap: 11px;
   width: 100%;
-  border-radius: 11px;
+  border-radius: var(--radius-control);
   padding: 9px 12px;
   font-size: 13px;
   font-weight: 500;
@@ -384,7 +386,7 @@ body {
 
 .tab {
   padding: 7px 12px;
-  border-radius: 9px;
+  border-radius: var(--radius-control);
   font-size: 12.5px;
   font-weight: 600;
   color: var(--text-secondary);
@@ -558,7 +560,7 @@ body {
 }
 .app-nav-item {
   padding: 8px 12px;
-  border-radius: 9px;
+  border-radius: var(--radius-control);
   font-size: 13.5px;
 }
 .app-nav-item:hover,
@@ -603,7 +605,7 @@ body {
 .app-dot {
   position: absolute;
   background: var(--accent-strong);
-  border-radius: 9px;
+  border-radius: var(--radius-control);
 }
 .app-count {
   top: 0;
@@ -901,7 +903,7 @@ body {
   width: 100%;
   padding: 8px 12px;
   border: 0;
-  border-radius: 9px;
+  border-radius: var(--radius-control);
   background: none;
   color: var(--text-secondary);
   font: inherit;

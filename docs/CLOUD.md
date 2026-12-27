@@ -28,7 +28,7 @@ Le Hub expose aussi une API d'administration (JWT) : `/api/auth/login`, `/api/da
 
 Toutes les 15 s, la boucle locale appelle `sync_once()` **uniquement si** :
 
-1. `services.cloud_enabled == True` ;
+1. le Hub est activé, avec consentement, dans l'espace admin ;
 2. permission `network.access == allowed` ;
 3. `NetworkMonitor` indique `online == True` ;
 4. URL, jeton et secret HMAC sont configurés.
@@ -45,18 +45,16 @@ En cas d'erreur d'authentification (401/403), `last_auth_error` est mémorisé. 
 ## 2. Configurer le Desktop
 
 1. Déployez le Hub (voir `DEPLOY_CLOUDFLARE.md` à la racine et la section 3 ci-dessous).
-2. Dans NEMESIS Desktop : **Permissions** → accordez `network.access` (`allowed` ou `confirm` ; `denied` empêche toute activation).
-3. **Services et extensions** → section *Mode connecté* :
-   - URL du Hub (`https://...` obligatoire pour un hôte distant ; `http://localhost:...` toléré en développement) ;
-   - identifiant d'agent (ex. `poste-bureau`) ;
-   - jeton d'agent et secret HMAC (fournis par le Hub/administrateur) ;
-   - **consentement explicite** : la notice affichée indique les données envoyées :
+2. Dans l'**espace admin** (Réglages → Espace admin → Connexions) :
+   - adresse du Hub (`https://...` obligatoire ; `http://localhost:...` ou `http://127.0.0.1:...` toléré en développement) ;
+   - nom de ce PC sur le Hub (ex. `poste-bureau`) ;
+   - jeton et secret de signature (HMAC) fournis par le Hub ;
+   - coche ton accord, puis active la connexion. Le Hub reçoit l'état du PC, l'historique d'activité et les résultats des tâches distantes, et peut envoyer des tâches.
+3. Côté **client** : Autorisations → « Accès réseau » → *Autorisé*. Sans cela, rien n'est envoyé : le client garde le dernier mot.
+4. Le jeton et le secret sont chiffrés dans `core/secrets.json` (DPAPI). Ils ne figurent jamais dans `config.json`, les exports ou les journaux, et ne sont jamais transmis à l'interface client.
+5. Couper la connexion dans l'espace admin suffit à arrêter toute requête, sans redémarrer.
 
-     > « L'activation du mode connecté envoie au Hub configuré : l'état de l'agent, les journaux d'activité et les résultats des tâches distantes. Les fichiers restent sur ce PC ; seules les actions que vous autorisez sont exécutées localement après contrôle des permissions. »
-
-   - enregistrez, testez la connexion, puis activez le mode connecté.
-4. Le jeton et le secret HMAC sont chiffrés dans `secrets.json` (DPAPI) et ne figurent jamais dans `config.json`, les exports ou les journaux.
-5. Désactiver le mode connecté suffit à couper toute requête ; les identifiants peuvent être effacés en laissant les champs vides.
+Dès qu'une adresse est renseignée dans l'espace admin, elle remplace tout ancien réglage du profil. Un Hub réglé dans une très ancienne version, au niveau du profil, continue de fonctionner tant que l'admin n'a rien renseigné.
 
 ## 3. Déployer le Hub (résumé)
 

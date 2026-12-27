@@ -85,7 +85,7 @@ export function HeroWidget() {
               {boot.app.version ? `v${boot.app.version}` : 'Desktop'}
             </Badge>
           </div>
-          <h1 className="text-2xl md:text-3xl font-bold tracking-tight leading-tight">
+          <h2 className="text-lg font-semibold leading-tight">
             {greeting}, je suis{' '}
             <span
               style={{
@@ -96,11 +96,11 @@ export function HeroWidget() {
             >
               {name}
             </span>
-          </h1>
+          </h2>
           <p className="text-sm mt-2.5 max-w-2xl leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
-            Votre assistant Windows local-first. Vos fichiers, règles et données restent sur ce PC.
+            Tes fichiers, règles et données restent sur ce PC.
             {online
-              ? " Les services distants (IA, Cloud, mises à jour) restent inactifs tant que vous ne les autorisez pas."
+              ? " L’IA en ligne et le Cloud restent inactifs tant que tu ne les autorises pas."
               : " Aucune connexion n'est nécessaire : tout continue de fonctionner localement."}
           </p>
           <div className="flex flex-wrap gap-2 mt-5">
@@ -111,7 +111,7 @@ export function HeroWidget() {
               Aperçu du tri
             </Button>
             <Button icon={Wand2} onClick={createPingRule}>
-              Créer un workflow
+              Créer une automatisation
             </Button>
             <Button variant="ghost" icon={Bot} onClick={() => navigate('assistant')}>
               Ouvrir l'assistant
@@ -143,7 +143,7 @@ export function SystemStatusWidget() {
       label: 'Surveillance',
       value:
         boot.watcher.mode === 'watchdog' || boot.watcher.mode === 'polling'
-          ? `${dashboard.watcher.watched_folders.length} dossier(s) · ${boot.watcher.mode === 'watchdog' ? 'temps réel' : 'scrutation'}`
+          ? `${dashboard.watcher.watched_folders.length} dossier(s) · ${boot.watcher.mode === 'watchdog' ? 'temps réel' : 'vérification régulière'}`
           : boot.watcher.mode === 'stopped'
             ? 'Arrêtée'
             : String(boot.watcher.mode),
@@ -350,7 +350,7 @@ export function ConfirmationsWidget() {
     <Card className="h-full">
       <CardTitle
         title="Actions à confirmer"
-        subtitle="Les opérations sensibles attendent votre accord."
+        subtitle="Les opérations sensibles attendent ton accord."
         icon={ShieldCheck}
         action={
           pending.length > 0 ? (
@@ -430,7 +430,7 @@ export function RecentActivityWidget() {
         <EmptyState
           icon={Activity}
           title="Aucune activité pour le moment"
-          description="Lancez une analyse ou créez une règle pour voir les événements apparaître ici."
+          description="Lance une analyse ou crée une règle pour voir les événements apparaître ici."
         />
       ) : (
         <div className="space-y-2.5">

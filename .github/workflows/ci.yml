@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main, master]
+    branches: ['**']
   pull_request:
 
 permissions:
@@ -61,6 +61,8 @@ jobs:
   package:
     name: Packaging Windows (exe + installateur)
     needs: [kernel-tests, ui]
+    # Construction longue : seulement sur main et pour les demandes de fusion.
+    if: github.event_name == 'pull_request' || github.ref == 'refs/heads/main'
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4

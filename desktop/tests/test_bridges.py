@@ -841,6 +841,8 @@ class AdminBridgeFlowTests(BridgeTestCase):
         with self.assertRaises(ValueError):
             self.admin.update_services({"hub_url": "ftp://hub.exemple.invalid"})
         with self.assertRaises(ValueError):
+            self.admin.update_services({"hub_url": "http://hub.exemple.invalid"})
+        with self.assertRaises(ValueError):
             self.admin.update_services({"hub_url": "https://user:pass@hub.exemple.invalid"})
         with self.assertRaises(ValueError):
             self.admin.update_services({"agent_id": "poste 01"})
@@ -882,66 +884,28 @@ class AdminBridgeFlowTests(BridgeTestCase):
         with self.assertRaises(ValueError):
             self.admin.update_global_settings({"default_profile": "absent"})
         with self.assertRaises(ValueError):
-            self.admin.update_global_settings({"log_retention_days": 0})
-        with self.assertRaises(ValueError):
             self.admin.update_global_settings({"inconnu": True})
-        updated = self.admin.update_global_settings(
-            {"log_retention_days": 60, "auto_update_check": True}
-        )
-        self.assertEqual(updated["settings"]["log_retention_days"], 60)
-        self.assertTrue(updated["settings"]["auto_update_check"])
+        self.assertTrue(self.admin.update_global_settings({"default_profile": "local"})["ok"])
 
-        modules = self.admin.list_modules()
-        self.assertEqual(len(modules["modules"]), 11)
-        self.assertTrue(all(m["applied"] is False for m in modules["modules"]))
-        with self.assertRaises(ValueError):
-            self.admin.set_module_enabled("inconnu", True)
-        with self.assertRaises(ValueError):
-            self.admin.set_module_enabled("pc_monitor", "oui")
-        listed = self.admin.set_module_enabled("pc_monitor", False)
-        self.assertFalse(next(m for m in listed["modules"] if m["id"] == "pc_monitor")["enabled"])
-        self.assertTrue(next(m for m in listed["modules"] if m["id"] == "core")["enabled"])
-
-        flags = self.admin.set_flag("ui.compact", True)
-        self.assertTrue(flags["flags"]["ui.compact"])
-        with self.assertRaises(ValueError):
-            self.admin.set_flag("admin.inject", True)
-        with self.assertRaises(ValueError):
-            self.admin.set_flag("X", True)
-        with self.assertRaises(ValueError):
-            self.admin.set_flag("ui.compact", "oui")
-
+        # Réglages sans effet : refusés clairement, et rien n'est enregistré.
+        self.assertEqual(len(self.admin.list_modules()["modules"]), 11)
+        self.assertTrue(all(m["applied"] is False for m in self.admin.list_modules()["modules"]))
+        before = GlobalConfigStore(core_config_path(self.root)).load()
+        for refused in (
+            lambda: self.admin.update_global_settings({"log_retention_days": 60}),
+            lambda: self.admin.update_global_settings({"auto_update_check": True}),
+            lambda: self.admin.set_module_enabled("pc_monitor", False),
+            lambda: self.admin.set_flag("ui.compact", True),
+            lambda: self.admin.save_extension({"id": "ext.demo", "name": "Démo"}),
+            lambda: self.admin.delete_extension("ext.demo"),
+        ):
+            with self.assertRaisesRegex(ValueError, "aucun effet"):
+                refused()
+        self.assertEqual(self.admin.list_flags()["flags"], {})
         self.assertEqual(self.admin.list_extensions()["extensions"], [])
-        with self.assertRaises(ValueError):
-            self.admin.save_extension({"id": "Bad ID", "name": "X"})
-        with self.assertRaises(ValueError):
-            self.admin.save_extension({"id": "ext.x", "name": "X", "version": "v1"})
-        with self.assertRaises(ValueError):
-            self.admin.save_extension({"id": "ext.x", "name": "X", "permissions": ["hack"]})
-        with self.assertRaises(ValueError):
-            self.admin.save_extension({"id": "ext.x", "name": "X", "enabled": "oui"})
-        saved = self.admin.save_extension(
-            {
-                "id": "ext.demo",
-                "name": "Démo",
-                "version": "1.0.0",
-                "description": "Extension de test",
-                "enabled": True,
-                "permissions": ["files.read", "files.delete", "programs.execute"],
-            }
-        )
-        extension = saved["extensions"][0]
-        self.assertEqual(extension["id"], "ext.demo")
-        self.assertEqual(extension["permissions"], ["files.read"])
-        self.assertFalse(extension["signed"])
-        with self.assertRaises(ValueError):
-            self.admin.delete_extension("Bad ID")
-        self.assertEqual(self.admin.delete_extension("ext.demo")["extensions"], [])
 
         persisted = GlobalConfigStore(core_config_path(self.root)).load()
-        self.assertEqual(persisted["settings"]["log_retention_days"], 60)
-        self.assertFalse(persisted["modules"]["pc_monitor"]["enabled"])
-        self.assertTrue(persisted["feature_flags"]["ui.compact"])
+        self.assertEqual(persisted, before)
         self.assertEqual(persisted["services"]["agent_id"], "poste-01")
         raw = core_config_path(self.root).read_text(encoding="utf-8")
         self.assertNotIn(token_value, raw)

@@ -33,6 +33,8 @@ class CloudConnector:
         network: NetworkMonitor,
         save_config_cb: Callable[[], None],
         execute_task_cb: Callable[[str, str, str, Dict[str, Any]], Dict[str, Any]],
+        admin_settings: Optional[Callable[[], Dict[str, Any]]] = None,
+        admin_secrets: Any = None,
     ) -> None:
         self.db = db
         self.config = config
@@ -41,12 +43,44 @@ class CloudConnector:
         self.network = network
         self._save = save_config_cb
         self._execute_task = execute_task_cb
+        self._admin_settings = admin_settings
+        self._admin_secrets = admin_secrets
         self.last_sync_at: Optional[float] = None
         self.last_error: Optional[str] = None
         self.last_auth_error: Optional[str] = None
 
+    def _admin_services(self) -> Optional[Dict[str, Any]]:
+        """Réglages du Hub posés dans l'espace admin, ou None si l'admin n'a renseigné aucun Hub.
+
+        Dès que l'admin a renseigné une adresse, elle seule fait foi : ni les réglages ni les secrets
+        du profil ne sont utilisés. En cas de réglage illisible ou sans consentement, le Hub reste coupé.
+        """
+        if self._admin_settings is None:
+            return None
+        try:
+            svc = dict(self._admin_settings() or {})
+        except Exception:
+            return {"cloud_enabled": False, "hub_url": "", "agent_id": "nemesis-desktop"}
+        if not str(svc.get("hub_url") or "").strip():
+            return None
+        try:
+            self._normalize_url(str(svc["hub_url"]))
+            secure = True
+        except CloudError:
+            secure = False  # Adresse non chiffrée enregistrée par une ancienne version.
+        svc["cloud_enabled"] = secure and svc.get("cloud_enabled") is True and svc.get("cloud_consent") is True
+        svc["agent_id"] = str(svc.get("agent_id") or "nemesis-desktop")
+        return svc
+
+    def _secret(self, name: str) -> Optional[str]:
+        store = self._admin_secrets if self._admin_services() is not None else self.secrets
+        return store.get(name) if store is not None else None
+
     @property
     def services(self) -> Dict[str, Any]:
+        managed = self._admin_services()
+        if managed is not None:
+            return managed
         svc = self.config.setdefault("services", {})
         svc.setdefault("network_access", False)
         svc.setdefault("cloud_enabled", False)
@@ -73,9 +107,9 @@ class CloudConnector:
             "cloud_enabled": bool(svc.get("cloud_enabled")),
             "hub_url": hub_url,
             "agent_id": svc.get("agent_id", "nemesis-desktop"),
-            "configured": bool(hub_url and self.secrets.get("cloud.token") and self.secrets.get("cloud.hmac_secret")),
-            "has_token": bool(self.secrets.get("cloud.token")),
-            "has_hmac": bool(self.secrets.get("cloud.hmac_secret")),
+            "configured": bool(hub_url and self._secret("cloud.token") and self._secret("cloud.hmac_secret")),
+            "has_token": bool(self._secret("cloud.token")),
+            "has_hmac": bool(self._secret("cloud.hmac_secret")),
             "network_permission": self.permissions.check("network.access"),
             "network": self.network.status(),
             "last_sync_at": self.last_sync_at,
@@ -86,7 +120,7 @@ class CloudConnector:
             "disclosure": (
                 "L'activation du mode connecté envoie au Hub configuré : l'état de l'agent, les journaux "
                 "d'activité et les résultats des tâches distantes. Les fichiers restent sur ce PC ; seules "
-                "les actions que vous autorisez sont exécutées localement après contrôle des permissions."
+                "les actions que tu autorises sont exécutées localement après contrôle des permissions."
             ),
         }
 
@@ -100,6 +134,8 @@ class CloudConnector:
         hmac_secret: Optional[str] = None,
         consent: bool = False,
     ) -> Dict[str, Any]:
+        if self._admin_services() is not None:
+            raise CloudError("Le Hub est réglé dans l'espace admin. Modifie-le là-bas.")
         svc = self.services
         if hub_url is not None:
             svc["hub_url"] = self._normalize_url(hub_url)
@@ -121,14 +157,14 @@ class CloudConnector:
         if enabled is True:
             if self.permissions.check("network.access") == "denied":
                 raise CloudError(
-                    "Autorisez d'abord « Accès réseau » dans la page Permissions, puis activez le mode connecté."
+                    "Autorise d'abord « Accès réseau » dans la page Autorisations, puis active le mode connecté."
                 )
             if not consent and not svc.get("cloud_enabled"):
                 raise CloudError("Consentement explicite requis pour activer le mode connecté.")
             if not svc.get("hub_url"):
-                raise CloudError("Renseignez l'URL du Hub avant d'activer le mode connecté.")
-            if not (self.secrets.get("cloud.token") and self.secrets.get("cloud.hmac_secret")):
-                raise CloudError("Renseignez le jeton d'agent et le secret HMAC avant d'activer le mode connecté.")
+                raise CloudError("Renseigne l'URL du Hub avant d'activer le mode connecté.")
+            if not (self._secret("cloud.token") and self._secret("cloud.hmac_secret")):
+                raise CloudError("Renseigne le jeton d'agent et le secret HMAC avant d'activer le mode connecté.")
             svc["cloud_enabled"] = True
         elif enabled is False:
             svc["cloud_enabled"] = False
@@ -160,12 +196,12 @@ class CloudConnector:
             return {"ok": False, "message": f"Hub injoignable ({type(exc).__name__})."}
 
     def _sign(self, body: bytes) -> str:
-        secret = self.secrets.get("cloud.hmac_secret") or ""
+        secret = self._secret("cloud.hmac_secret") or ""
         return hmac.new(secret.encode("utf-8"), body, hashlib.sha256).hexdigest()
 
     def _headers(self, body: bytes) -> Dict[str, str]:
         return {
-            "Authorization": f"Bearer {self.secrets.get('cloud.token') or ''}",
+            "Authorization": f"Bearer {self._secret('cloud.token') or ''}",
             "X-Agent-Id": str(self.services.get("agent_id") or "nemesis-desktop"),
             "X-Nemesis-Signature": self._sign(body),
             "Content-Type": "application/json",
@@ -181,8 +217,8 @@ class CloudConnector:
         if not self.network.status().get("online"):
             return {"skipped": True, "reason": "offline"}
         url = str(svc.get("hub_url") or "").rstrip("/")
-        token = self.secrets.get("cloud.token")
-        hmac_secret = self.secrets.get("cloud.hmac_secret")
+        token = self._secret("cloud.token")
+        hmac_secret = self._secret("cloud.hmac_secret")
         if not url or not token or not hmac_secret:
             self.last_error = "Configuration du Hub incomplète."
             return {"ok": False, "error": self.last_error}

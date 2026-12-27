@@ -15,7 +15,7 @@ const STATES: Record<string, { label: string; tone: Tone }> = {
 export function ModulesScreen() {
   const { data, error, reload } = useAdminData(load)
   return (
-    <Screen title="Modules" subtitle="Où en est chaque partie de NEMESIS. Rien à régler ici pour l’instant.">
+    <Screen title="Modules" subtitle="Où en est chaque partie de NEMESIS. Page d’information : aucun module ne peut être activé ou coupé pour l’instant.">
       {!data ? (
         <Loading error={error} onRetry={() => void reload()} />
       ) : (

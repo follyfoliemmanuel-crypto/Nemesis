@@ -32,7 +32,7 @@ const TEMPLATES: Template[] = [
   {
     id: 'blank',
     title: 'Partir de zéro',
-    description: 'Formulaire vierge pour composer votre règle sur mesure.',
+    description: 'Formulaire vierge pour composer ta règle sur mesure.',
     icon: Plus,
   },
   {
@@ -110,11 +110,11 @@ const TEMPLATES: Template[] = [
   {
     id: 'duplicates',
     title: 'Isoler les doublons',
-    description: "Repère les fichiers identiques par empreinte SHA-256 et les range dans « Doublons ».",
+    description: "Repère les fichiers identiques et les range dans « Doublons ».",
     icon: Copy,
     rule: {
       name: 'Isoler les doublons',
-      description: 'Déplace les fichiers en double (même SHA-256) dans le sous-dossier Doublons.',
+      description: 'Déplace les fichiers en double dans le sous-dossier Doublons.',
       trigger_type: 'folder.watch',
       trigger: { events: ['created', 'moved'] },
       conditions: { only_duplicates: true },
@@ -155,7 +155,7 @@ const TEMPLATES: Template[] = [
       trigger: { cron: '0 18 * * *', timezone: 'Europe/Paris' },
       conditions: {},
       action_type: 'notify',
-      action: { message: 'Journée terminée : pensez à vérifier vos dossiers surveillés.' },
+      action: { message: 'Journée terminée : pense à vérifier tes dossiers surveillés.' },
       scope: { folders: [] },
       policy: 'inherit',
       enabled: true,
@@ -173,7 +173,7 @@ export function WorkflowsPage() {
   const save = async (draft: RuleDraft): Promise<boolean> => {
     try {
       const created = await call<Rule>('create_rule', draft)
-      notify('success', `Workflow « ${created.name} » créé. Retrouvez-le dans Gestion des règles.`)
+      notify('success', `Automatisation « ${created.name} » créée. Retrouve-la dans Mes règles.`)
       await refresh()
       setResetCounter((value) => value + 1)
       return true
@@ -192,10 +192,9 @@ export function WorkflowsPage() {
             <Wand2 size={22} />
           </span>
           <div className="flex-1 min-w-0">
-            <h1 className="text-xl font-bold" style={{ color: 'var(--text-primary)' }}>Créateur de workflows</h1>
-            <p className="text-[13px] mt-1 max-w-3xl leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
-              Choisissez un modèle, ajustez les conditions et l'action, puis enregistrez. Chaque workflow devient une règle locale
-              exécutée par NEMESIS, même sans Internet. Vous pouvez aussi le décrire en français et laisser l'IA préparer un brouillon.
+            <p className="text-[13px] max-w-3xl leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
+              Choisis un modèle, ajuste les conditions et l'action, puis enregistre. Chaque automatisation devient une règle
+              exécutée par NEMESIS, même sans Internet. Tu peux aussi la décrire en français et laisser l'IA préparer un brouillon.
             </p>
             <div className="flex flex-wrap gap-2 mt-3">
               <Badge tone="violet" icon={FolderTree}>{folders.length} dossier(s) surveillé(s)</Badge>
@@ -249,8 +248,8 @@ export function WorkflowsPage() {
         <div className="xl:col-span-8">
           <Card>
             <CardTitle
-              title={`2. Ajuster le workflow${selected.id !== 'blank' ? ` — ${selected.title}` : ''}`}
-              subtitle="Le formulaire est prérempli à partir du modèle. Rien n'est enregistré avant votre validation."
+              title={`2. Ajuster l’automatisation${selected.id !== 'blank' ? ` — ${selected.title}` : ''}`}
+              subtitle="Le formulaire est prérempli à partir du modèle. Rien n'est enregistré avant ta validation."
               icon={Wand2}
             />
             <RuleEditor
@@ -258,7 +257,7 @@ export function WorkflowsPage() {
               initial={selected.rule}
               folders={folders}
               onSubmit={save}
-              submitLabel="Créer le workflow"
+              submitLabel="Créer l’automatisation"
             />
           </Card>
         </div>

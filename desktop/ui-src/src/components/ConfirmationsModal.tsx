@@ -74,7 +74,7 @@ export function ConfirmationsModal({ open, onClose }: { open: boolean; onClose: 
           Confirmations en attente
         </span>
       }
-      subtitle="Les actions sensibles (déplacement, renommage, action de règle…) ne s'exécutent qu'après votre accord explicite."
+      subtitle="Les actions sensibles (déplacement, renommage, action de règle…) ne s'exécutent qu'après ton accord explicite."
       onClose={onClose}
       size="lg"
       footer={
@@ -110,7 +110,7 @@ export function ConfirmationsModal({ open, onClose }: { open: boolean; onClose: 
           <EmptyState
             icon={ShieldAlert}
             title="Aucune confirmation en attente"
-            description="Tout est à jour. Lorsqu'une action demande votre accord, elle apparaîtra ici avant toute exécution."
+            description="Tout est à jour. Lorsqu'une action demande ton accord, elle apparaîtra ici avant toute exécution."
           />
         ) : (
           <div className="space-y-3">
@@ -178,8 +178,8 @@ export function ConfirmationsModal({ open, onClose }: { open: boolean; onClose: 
         )}
 
         <Alert tone="info" title="Comment fonctionne la confirmation ?">
-          Une action en attente est stockée localement et rien n'est modifié avant votre réponse. « Refuser » annule la demande sans
-          toucher à vos fichiers. Vous pouvez modifier le niveau de chaque permission dans la page Permissions.
+          Une action en attente est stockée localement et rien n'est modifié avant ta réponse. « Refuser » annule la demande sans
+          toucher à tes fichiers. Tu peux modifier le niveau de chaque permission dans la page Autorisations.
         </Alert>
       </div>
     </Modal>

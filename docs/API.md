@@ -112,7 +112,7 @@ Notice de transmission : `status().disclosure` (et `EXTERNAL_AI_DISCLOSURE`) dé
 | Méthode | Paramètres | Retour |
 |---|---|---|
 | `services_status()` | — | État détaillé : réseau + permission, IA, Cloud (configuration, consentement, notice `disclosure`), mises à jour, chemins. |
-| `configure_services(data)` | `enabled`, `hub_url`, `agent_id`, `token?`, `hmac_secret?`, `consent`, `check_updates`, `update_repo` | État mis à jour. Refuse l'activation sans consentement, sans URL/identifiants, ou si `network.access == denied`. |
+| `configure_services(data)` | `enabled`, `hub_url`, `agent_id`, `token?`, `hmac_secret?`, `consent`, `check_updates`, `update_repo` | État mis à jour. Refuse l'activation sans consentement, sans URL/identifiants, ou si `network.access == denied`. Méthode interne, refusée dès que le Hub est réglé dans l'espace admin. |
 | `test_cloud()` | — | Test `GET /api/health` (si activé et autorisé). |
 | `sync_cloud_now()` | — | Synchronisation immédiate (heartbeat, journaux, tâches). Désactivée si `cloud_enabled` faux ou permission réseau non accordée. |
 | `check_updates()` | — | `{ enabled: false, message }` ou résultat d'évaluation : `current_version`, `latest_version`, `update_available`, `release`, `installer`, `checksums`. |

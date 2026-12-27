@@ -81,13 +81,41 @@ export function levelTone(level: string): 'success' | 'warning' | 'danger' | 'ne
   }
 }
 
+const EVENT_NAMES: Record<string, string> = { created: 'ajouté', moved: 'déplacé', modified: 'modifié' }
+
+export function eventNames(events: string[]): string {
+  return events.map((event) => EVENT_NAMES[event] ?? event).join(', ')
+}
+
+const DAYS = ['dimanche', 'lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi', 'dimanche']
+
+/** Traduit les horaires courants en français. Les autres restent affichés tels quels. */
+export function scheduleText(cron: string): string {
+  const parts = cron.trim().split(/\s+/)
+  if (parts.length !== 5) return cron
+  const [minute, hour, day, month, weekday] = parts
+  if (day !== '*' || month !== '*') return cron
+  if (hour === '*' && weekday === '*') {
+    if (minute === '*') return 'toutes les minutes'
+    const step = /^\*\/(\d+)$/.exec(minute)
+    // 7 ou 25 ne divisent pas l'heure : l'intervalle ne serait pas régulier.
+    if (step && Number(step[1]) > 1 && 60 % Number(step[1]) === 0) return `toutes les ${step[1]} minutes`
+  }
+  if (!/^\d{1,2}$/.test(minute) || !/^\d{1,2}$/.test(hour) || Number(minute) > 59 || Number(hour) > 23) return cron
+  const time = `à ${Number(hour)} h ${minute.padStart(2, '0')}`
+  if (weekday === '*') return `chaque jour ${time}`
+  if (weekday === '1-5') return `du lundi au vendredi ${time}`
+  if (/^[0-7]$/.test(weekday)) return `chaque ${DAYS[Number(weekday)]} ${time}`
+  return cron
+}
+
 export function triggerLabel(type: string, trigger: Record<string, unknown> = {}): string {
   if (type === 'folder.watch') {
     const events = Array.isArray(trigger.events) ? (trigger.events as string[]) : ['created', 'moved']
-    return `Nouveau fichier (${events.join(', ')})`
+    return `Fichier ${eventNames(events)}`
   }
   if (type === 'schedule.cron') {
-    return `Planifiée : ${String(trigger.cron ?? '* * * * *')} (${String(trigger.timezone ?? 'UTC')})`
+    return `Planifiée : ${scheduleText(String(trigger.cron ?? '* * * * *'))} (${String(trigger.timezone ?? 'UTC')})`
   }
   return 'Manuel uniquement'
 }

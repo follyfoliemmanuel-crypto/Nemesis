@@ -417,7 +417,7 @@ class AIGateway:
             total = _safe_int(today.get("total"), 0)
             by_profile = today.get("by_profile") if isinstance(today.get("by_profile"), dict) else {}
             used_profile = _safe_int(by_profile.get(str(profile_id)), 0)
-        message = "La limite quotidienne d'utilisation de l'IA est atteinte. Réessayez demain."
+        message = "La limite quotidienne d'utilisation de l'IA est atteinte. Réessaie demain."
         if global_limit > 0 and total >= global_limit:
             return {"allowed": False, "reason": "quota_global", "message": message}
         if profile_limit > 0 and used_profile >= profile_limit:

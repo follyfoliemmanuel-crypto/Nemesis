@@ -7,7 +7,7 @@
 ; %LOCALAPPDATA%\NEMESIS et ne sont jamais supprimées par la désinstallation.
 
 #ifndef MyAppVersion
-  #define MyAppVersion "1.3.1"
+  #define MyAppVersion "1.3.2"
 #endif
 ; Nom et identifiant modifiables pour essayer l'installateur sans toucher à la vraie application.
 #ifndef MyAppName

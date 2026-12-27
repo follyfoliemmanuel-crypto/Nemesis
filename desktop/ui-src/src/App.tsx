@@ -8,6 +8,7 @@ import { errMessage } from './lib/app-context'
 import type { Bootstrap, PageId, ThemeMode } from './types'
 import { PAGES, getPage } from './navigation/registry'
 import { Header } from './components/Header'
+import { UpdateBanner } from './components/UpdateBanner'
 import { ConfirmationsModal } from './components/ConfirmationsModal'
 import { Onboarding } from './components/Onboarding'
 import { ToastStack, useToasts } from './components/Toasts'
@@ -192,10 +193,12 @@ function DesktopApp() {
     const timer = window.setInterval(() => { void tick() }, 15000)
     const onFocus = () => { void tick() }
     window.addEventListener('focus', onFocus)
+    window.addEventListener('nemesis:refresh', onFocus)
     return () => {
       cancelled = true
       window.clearInterval(timer)
       window.removeEventListener('focus', onFocus)
+      window.removeEventListener('nemesis:refresh', onFocus)
     }
   }, [phase])
 
@@ -262,6 +265,7 @@ function DesktopApp() {
       ) : (
         <div className="h-full flex flex-col overflow-hidden" style={{ background: 'var(--bg-app)' }}>
           <Header page={page} />
+          <UpdateBanner />
           <main id="nemesis-main" className="flex-1 overflow-y-auto px-4 md:px-6 py-5 md:py-7">
             <div className="mx-auto w-full max-w-[1280px] fade-in" key={page}>
               {pageDef.title && (

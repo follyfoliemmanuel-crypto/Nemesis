@@ -51,6 +51,13 @@ def _parse_iso(value: str) -> Optional[datetime]:
         return None
 
 
+UPDATE_FIRST_CHECK_SECONDS = 30.0
+UPDATE_CHECK_SECONDS = 6 * 3600.0
+UPDATE_RETRY_SECONDS = 600.0
+# Installation sans questions, fermeture de NEMESIS puis réouverture (voir packaging/installer.iss).
+INSTALLER_ARGUMENTS = "/SILENT /NORESTART /FORCECLOSEAPPLICATIONS /RELAUNCH=1"
+
+
 class NemesisService:
     """Façade unique entre l'interface Desktop et le noyau local (testable sans UI)."""
 
@@ -63,7 +70,9 @@ class NemesisService:
         ceilings_provider: Optional[Callable[[], Dict[str, str]]] = None,
         ai_gateway: Optional[Any] = None,
         profile_id: str = "local",
+        update_settings_provider: Optional[Callable[[], Dict[str, Any]]] = None,
     ) -> None:
+        self._update_settings_provider = update_settings_provider
         self._profile_id = str(profile_id or "local")
         self.paths = ensure_dirs(data_dir or app_data_dir())
         self.config_path = self.paths["config"]
@@ -108,6 +117,11 @@ class NemesisService:
         self._stop_event = threading.Event()
         self._window: Any = None
         self._latest_update: Optional[Dict[str, Any]] = None
+        # Fournis par la fenêtre Windows : notification système et fermeture propre de l'application.
+        self.desktop_notifier: Optional[Callable[[str, str], None]] = None
+        self.quit_callback: Optional[Callable[[], None]] = None
+        self._update_thread: Optional[threading.Thread] = None
+        self._install_lock = threading.Lock()
         self._last_cloud_log_error: Optional[str] = None
         self.paths["updates"] = self.paths["root"] / "updates"
         self.paths["exports"] = self.paths["root"] / "exports"
@@ -161,6 +175,8 @@ class NemesisService:
         self._stop_event.clear()
         self._thread = threading.Thread(target=self._loop, name="nemesis-core", daemon=True)
         self._thread.start()
+        self._update_thread = threading.Thread(target=self._update_loop, name="nemesis-updates", daemon=True)
+        self._update_thread.start()
         self.db.add_log(
             "INFO",
             "desktop_started",
@@ -178,6 +194,9 @@ class NemesisService:
         if self._thread and self._thread.is_alive():
             self._thread.join(timeout=3)
         self._thread = None
+        if self._update_thread and self._update_thread.is_alive():
+            self._update_thread.join(timeout=3)
+        self._update_thread = None
         try:
             self.db.close()
         except Exception:
@@ -536,7 +555,7 @@ class NemesisService:
                 "rules": self.rules.list_rules(),
                 "confirmations": self.permissions.list_pending(True),
                 "ai": self.ai.status(),
-                "services": self.cloud.status(),
+                "services": self.services_status(),
                 "activity": self.list_activity(80),
             }
         )
@@ -775,8 +794,9 @@ class NemesisService:
                 "ai": self.ai.status(),
                 "network": self.network.status(),
                 "update": {
-                    "enabled": bool(self.config.get("services", {}).get("check_updates")),
-                    "repo": self.config.get("services", {}).get("update_repo", ""),
+                    "enabled": bool(self._update_settings().get("check_updates")),
+                    "repo": self._update_settings().get("update_repo", ""),
+                    "permission": self.permissions.check("updates.check"),
                     "current_version": __version__,
                     "latest": self._latest_update,
                 },
@@ -824,15 +844,75 @@ class NemesisService:
             self.db.add_log("INFO", "cloud_sync_manual", "Synchronisation manuelle réussie", summary)
         return self._safe({**summary, "status": self.cloud.status()})
 
+    def _update_settings(self) -> Dict[str, Any]:
+        """Réglages de mise à jour : ceux de l'administrateur (globaux), sinon ceux du profil."""
+        if self._update_settings_provider is not None:
+            try:
+                return dict(self._update_settings_provider() or {})
+            except Exception:
+                logger.exception("Réglages de mise à jour illisibles")
+                return {}
+        return self.config.get("services", {})
+
+    def _update_loop(self) -> None:
+        delay = UPDATE_FIRST_CHECK_SECONDS
+        while not self._stop_event.wait(delay):
+            delay = UPDATE_CHECK_SECONDS if self.auto_check_update() else UPDATE_RETRY_SECONDS
+
+    def auto_check_update(self) -> bool:
+        """Vérification de fond. Prévient une seule fois par version. Faux si elle doit être retentée."""
+        if not self._update_settings().get("check_updates") or self.permissions.check("updates.check") != "allowed":
+            return False
+        try:
+            info = self.check_updates()
+            if not info.get("update_available"):
+                return True
+            version = str(info.get("latest_version") or "").lstrip("vV")
+            self._refresh_interface()
+            if self.db.get_setting("update_notified_version") != version and self.desktop_notifier is not None:
+                self.desktop_notifier(
+                    f"NEMESIS {version} est disponible", "Clique ici pour ouvrir NEMESIS et installer la mise à jour."
+                )
+                self.db.set_setting("update_notified_version", version)
+            return True
+        except Exception as exc:
+            logger.info("Vérification automatique des mises à jour impossible : %s", exc)
+            return False
+
+    def _refresh_interface(self) -> None:
+        if self._window is not None:
+            try:
+                self._window.evaluate_js("window.dispatchEvent(new Event('nemesis:refresh'))")
+            except Exception:
+                logger.debug("Interface non prête pour un rafraîchissement")
+
+    def install_update(self) -> Dict[str, Any]:
+        """Télécharge, vérifie puis lance l'installateur, uniquement après un clic de l'utilisateur."""
+        if sys.platform != "win32":
+            raise ValueError("L'installation automatique n'existe que sous Windows.")
+        if not self._install_lock.acquire(blocking=False):
+            raise ValueError("L'installation est déjà en cours.")
+        try:
+            done = self.download_update()
+            os.startfile(done["path"], "open", INSTALLER_ARGUMENTS)
+        finally:
+            self._install_lock.release()
+        self.db.add_log("INFO", "update_install_started", f"Installation de la version {done['version']} lancée")
+        if self.quit_callback is not None:
+            timer = threading.Timer(1.5, self.quit_callback)
+            timer.daemon = True
+            timer.start()
+        return {"ok": True, "version": done["version"]}
+
     def check_updates(self) -> Dict[str, Any]:
-        svc = self.config.setdefault("services", {})
+        svc = self._update_settings()
         if not svc.get("check_updates"):
             return {"enabled": False, "message": "La vérification des mises à jour est désactivée."}
         repo = str(svc.get("update_repo") or "")
         if not repo:
             raise ValueError("Renseignez le dépôt GitHub des releases.")
-        if self.permissions.check("network.access") == "denied":
-            raise ValueError("Permission « Accès réseau » refusée.")
+        if self.permissions.check("updates.check") == "denied":
+            raise ValueError("Permission « Mises à jour de NEMESIS » refusée.")
         if not self.network.status().get("online"):
             self.network.check_now()
         if not self.network.status().get("online"):
@@ -873,8 +953,10 @@ class NemesisService:
             raise ValueError(
                 "Aucune empreinte SHA-256 publiée pour l'installateur : téléchargement refusé par sécurité."
             )
-        if self.permissions.check("network.access") == "denied":
-            raise ValueError("Permission « Accès réseau » refusée.")
+        if self.permissions.check("updates.check") == "denied":
+            raise ValueError("Permission « Mises à jour de NEMESIS » refusée.")
+        if not updates_module.is_release_url(installer["url"], (info.get("release") or {}).get("repo", "")):
+            raise ValueError("Adresse de téléchargement inattendue : mise à jour refusée par sécurité.")
         target = self.paths["updates"] / Path(installer["name"]).name
         tmp = target.with_suffix(".part")
         try:

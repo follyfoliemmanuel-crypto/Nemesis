@@ -911,3 +911,21 @@ body {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* ------------------------------------------------------------ Annonce de mise à jour */
+.update-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 24px;
+  background: var(--accent-soft);
+  border-bottom: 1px solid var(--border-subtle);
+}
+.update-banner > svg {
+  color: var(--accent);
+}
+.update-banner > span {
+  flex: 1;
+  min-width: 220px;
+}

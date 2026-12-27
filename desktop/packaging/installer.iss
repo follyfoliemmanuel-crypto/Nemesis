@@ -7,7 +7,7 @@
 ; %LOCALAPPDATA%\NEMESIS et ne sont jamais supprimées par la désinstallation.
 
 #ifndef MyAppVersion
-  #define MyAppVersion "1.1.0"
+  #define MyAppVersion "1.2.0"
 #endif
 #define MyAppName "NEMESIS"
 #define MyAppPublisher "Projet NEMESIS (open source AGPL-3.0)"
@@ -45,7 +45,7 @@ LicenseFile=..\..\LICENSE
 Compression=lzma2/max
 SolidCompression=yes
 WizardStyle=modern
-CloseApplications=yes
+CloseApplications=force
 RestartApplications=no
 UsePreviousAppDir=yes
 ChangesAssociations=no
@@ -87,6 +87,14 @@ Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: 
 
 [Run]
 Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchApp}"; Flags: nowait postinstall skipifsilent
+; Mise à jour lancée depuis NEMESIS : installation silencieuse puis réouverture de l'application.
+Filename: "{app}\{#MyAppExeName}"; Flags: nowait runasoriginaluser; Check: RelaunchRequested
+
+[Code]
+function RelaunchRequested: Boolean;
+begin
+  Result := WizardSilent and (ExpandConstant('{param:RELAUNCH|0}') = '1');
+end;
 
 [UninstallDelete]
 Type: files; Name: "{app}\*.log"

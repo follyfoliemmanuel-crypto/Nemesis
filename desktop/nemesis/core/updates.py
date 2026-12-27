@@ -67,6 +67,12 @@ def fetch_latest_release(repo: str, timeout: float = 10.0) -> Dict[str, Any]:
     }
 
 
+def is_release_url(url: str, repo: str) -> bool:
+    """L'installateur doit venir des releases du dépôt configuré, en HTTPS."""
+    slug = _repo_slug(repo)
+    return bool(slug) and str(url).lower().startswith(f"https://github.com/{slug}/releases/download/".lower())
+
+
 def parse_checksums(text: str) -> Dict[str, str]:
     out: Dict[str, str] = {}
     for line in (text or "").splitlines():

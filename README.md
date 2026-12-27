@@ -1,6 +1,6 @@
 # NEMESIS — assistant Windows local-first
 
-NEMESIS est un logiciel de bureau Windows **open source (AGPL-3.0-or-later)** qui surveille, classe et documente vos fichiers **localement**. Il fonctionne sans Internet, sans compte et sans serveur central. Les services distants (IA en ligne, Hub Cloud, mises à jour) sont **strictement facultatifs** et ne s'activent qu'après une autorisation explicite.
+NEMESIS est un logiciel de bureau Windows **open source (AGPL-3.0-or-later)** qui surveille, classe et documente vos fichiers **localement**. Il fonctionne sans Internet, sans compte et sans serveur central. Les services distants (IA en ligne, Hub Cloud) sont **strictement facultatifs** et ne s'activent qu'après une autorisation explicite. Seule la recherche de nouvelles versions sur GitHub est active par défaut ; elle se coupe dans les Réglages.
 
 > **Principe directeur :** rien ne quitte votre ordinateur sans que vous l'ayez décidé. En cas de coupure réseau, toutes les fonctions locales continuent de fonctionner.
 
@@ -17,7 +17,7 @@ NEMESIS est un logiciel de bureau Windows **open source (AGPL-3.0-or-later)** qu
 - **Moteur de règles local** : déclencheurs manuel, surveillance de dossier ou planification cron (fuseaux horaires gérés), conditions (extensions, nom, taille, âge…), actions sûres (`organize`, `move`, `rename`, `process_pdf`, `process_excel`, `scan_folder`, `notify`, `undo_last`), historique d'exécution.
 - **Permissions locales à 3 niveaux** (`allowed`, `confirm`, `denied`) et **confirmations explicites** pour les actions sensibles. La suppression définitive et l'exécution de programmes sont **refusées en v1**.
 - **Assistant NEMESIS** : conversation et génération de règles assistées par IA, **désactivées par défaut** ; IA locale facultative via **Ollama** (`127.0.0.1:11434`) ; fournisseurs distants (Gemini, Groq, OpenAI-compatible) uniquement sur consentement, clés chiffrées par **Windows DPAPI**.
-- **Mode connecté facultatif** : synchronisation avec le Hub Cloud NEMESIS (heartbeat, journaux, tâches signées HMAC), sauvegarde distante, mises à jour GitHub vérifiées par **SHA-256**. Aucune requête si l'option est désactivée.
+- **Mode connecté facultatif** : synchronisation avec le Hub Cloud NEMESIS (heartbeat, journaux, tâches signées HMAC), sauvegarde distante, mises à jour GitHub vérifiées par **SHA-256**. Aucune requête si l'option est désactivée. Notification Windows quand une nouvelle version sort.
 - **Interface moderne** en 11 sections, thèmes clair/sombre, responsive, assistant de premier lancement (onboarding) :
   Tableau de bord · Assistant NEMESIS · Gestion des fichiers · Automatisations · Créateur de workflows · Gestion des règles · Permissions · Historique et activités · Intelligence artificielle · Paramètres · Services et extensions.
 - **Packaging Windows** : exécutable PyInstaller (`--onedir`), installateur Inno Setup `nemesis-setup-<version>.exe`, raccourcis Bureau et menu Démarrer, démarrage automatique facultatif, désinstallation propre qui **préserve vos données**.
@@ -53,7 +53,7 @@ Get-FileHash -Algorithm SHA256 .\nemesis-setup-1.0.0.exe
 | Tri, surveillance, règles, rapports | ✔ | ✔ |
 | IA | Désactivée, ou Ollama local | Fournisseur distant sur consentement |
 | Données | Uniquement sur votre PC | Synchronisation des journaux/tâches autorisées |
-| Mises à jour | Manuel (téléchargement vérifié) | Vérification GitHub optionnelle |
+| Mises à jour | Aucune recherche hors ligne | Vérification GitHub optionnelle |
 
 Le statut **Local uniquement / Local + connecté** et l'état **En ligne / Hors ligne** sont affichés en permanence dans l'interface. Une coupure Internet ne bloque jamais le mode local ; le connecteur reprend automatiquement quand les conditions sont réunies (option activée, permission réseau accordée, connexion détectée).
 
@@ -75,7 +75,7 @@ Aucune clé n'est jamais écrite dans le code, les journaux ou les exports. Aucu
 
 | Capacité | Défaut |
 |---|---|
-| `files.read`, `files.watch`, `files.organize`, `system.settings`, `system.autostart` | `allowed` |
+| `files.read`, `files.watch`, `files.organize`, `system.settings`, `system.autostart`, `updates.check` | `allowed` |
 | `files.move`, `files.rename` | `confirm` |
 | `files.delete`, `network.access`, `ai.external`, `programs.execute` | `denied` |
 
@@ -191,7 +191,7 @@ Sorties dans `desktop/dist/` : `NEMESIS\NEMESIS.exe` (PyInstaller `--onedir`), `
 
 ## Sécurité et données personnelles
 
-- Aucune télémétrie. Aucune requête réseau sans option activée et permission `network.access` accordée.
+- Aucune télémétrie. Aucune requête réseau sans option activée et permission `network.access` accordée, sauf la recherche de nouvelles versions (`updates.check`, autorisée par défaut, désactivable).
 - Clés API, jeton et secret HMAC stockés chiffrés (Windows DPAPI, portée utilisateur) dans `secrets.json` ; jamais dans les journaux, exports ou sauvegardes de configuration.
 - Les exports de données (`export_data`) excluent les secrets.
 - Ne publiez jamais `cloud-hub/.dev.vars`, `agent-windows/config.json`, `desktop/secrets.json` ni vos bases locales : ils sont ignorés par `.gitignore`. En cas de fuite, **faites tourner les secrets** concernés.

@@ -46,8 +46,13 @@ CAPABILITIES: Dict[str, Dict[str, Any]] = {
     },
     "network.access": {
         "label": "Accès réseau",
-        "description": "Autoriser les connexions sortantes (Cloud, mises à jour, IA distante).",
+        "description": "Autoriser les connexions sortantes (Cloud, IA distante).",
         "default": "denied",
+    },
+    "updates.check": {
+        "label": "Mises à jour de NEMESIS",
+        "description": "Demander à GitHub s'il existe une nouvelle version et te prévenir. Aucune donnée personnelle n'est envoyée.",
+        "default": "allowed",
     },
     "ai.external": {
         "label": "Services IA externes",

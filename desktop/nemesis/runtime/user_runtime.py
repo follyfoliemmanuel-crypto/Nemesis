@@ -37,6 +37,7 @@ class UserRuntime:
             ceilings_provider=core.ceilings_provider,
             ai_gateway=core.ai_gateway(),
             profile_id=self.profile.id,
+            update_settings_provider=lambda: core.global_config().load().get("services") or {},
         )
         if start:
             self.start()

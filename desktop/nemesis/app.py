@@ -99,6 +99,10 @@ class SingleInstance:
             self.handle = None
 
 
+# Message Windows envoyé quand l'utilisateur clique sur la notification.
+NIN_BALLOONUSERCLICK = 0x0405
+
+
 class TrayIcon:
     """Icône de zone de notification facultative (pystray + Pillow)."""
 
@@ -115,9 +119,36 @@ class TrayIcon:
                 pystray.MenuItem("Quitter", lambda _icon, _item: on_quit()),
             )
             self.icon = pystray.Icon("nemesis", image, f"{APP_NAME} — assistant local", menu)
+            self._open_on_notification_click(on_open)
             self.available = True
         except Exception as exc:
             logger.info("Icône de zone de notification indisponible : %s", type(exc).__name__)
+
+    def _open_on_notification_click(self, on_open) -> None:
+        """pystray ne signale pas le clic sur une notification : on complète son gestionnaire Windows."""
+        handlers = getattr(self.icon, "_message_handlers", None)
+        if not isinstance(handlers, dict):
+            return
+        try:
+            from pystray._util import win32
+
+            original = handlers[win32.WM_NOTIFY]
+        except (ImportError, KeyError, AttributeError):
+            return
+
+        def handler(wparam, lparam):
+            if lparam & 0xFFFF == NIN_BALLOONUSERCLICK:
+                on_open()
+                return None
+            return original(wparam, lparam)
+
+        handlers[win32.WM_NOTIFY] = handler
+
+    def notify(self, title: str, message: str) -> None:
+        """Affiche une notification Windows. Lève une erreur si elle ne peut pas être affichée."""
+        if not self.available or self.icon is None:
+            raise RuntimeError("Notifications Windows indisponibles.")
+        self.icon.notify(message[:250], title[:60])
 
     def start(self) -> None:
         if not self.available or self.icon is None:
@@ -220,6 +251,9 @@ def run_desktop(debug: bool = False, admin: bool = False, profile_id: str = DEFA
 
         tray = TrayIcon(resource_path("assets/nemesis.ico"), open_window, quit_app)
         state["tray"] = tray
+        if runtime is not None:
+            runtime.service.desktop_notifier = tray.notify
+            runtime.service.quit_callback = quit_app
 
         def on_closing() -> bool:
             # En mode ADMIN, le masquage dans la zone de notification vaut verrouillage :

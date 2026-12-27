@@ -278,7 +278,7 @@ export function Onboarding() {
                   {
                     icon: Sparkles,
                     title: 'Services facultatifs',
-                    text: "IA, Hub Cloud et mises à jour ne s'activent que sur autorisation explicite. Rien n'est envoyé en silence.",
+                    text: "L'IA et le Hub Cloud ne s'activent que sur autorisation explicite. NEMESIS demande seulement à GitHub s'il existe une nouvelle version ; tu peux couper cette vérification dans les Réglages.",
                     tone: 'var(--info)',
                   },
                 ].map((card) => {

@@ -257,7 +257,7 @@ export function ServicesPage() {
                 </div>
                 <div className="text-[12px] mt-1.5 leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
                   {services.update.enabled
-                    ? "La vérification des releases est autorisée. Les mises à jour sont téléchargées et vérifiées par le propriétaire dans NEMESIS ADMIN ; aucune installation silencieuse."
+                    ? "NEMESIS te prévient quand une nouvelle version sort. Elle est vérifiée, puis installée seulement après ton clic."
                     : "La vérification des mises à jour n'est pas activée. Votre version actuelle continue de fonctionner normalement, y compris hors ligne."}
                 </div>
               </div>

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import {
+  Download,
   FolderCog,
   FolderOpen,
   FolderPlus,
@@ -50,6 +51,33 @@ export function SettingsPage() {
     cfg.dry_run_default,
     cfg.watcher_events,
   ])
+
+  const updatePermission = boot.permissions.find((item) => item.capability === 'updates.check')
+
+  const checkUpdate = async () => {
+    setBusy('update')
+    try {
+      const result = await call<{ update_available: boolean; latest_version: string | null }>('check_app_update')
+      notify('success', result.update_available ? `NEMESIS ${result.latest_version} est disponible.` : 'Tu as la dernière version.')
+      await refresh()
+    } catch (e) {
+      notify('error', errMessage(e))
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  const toggleUpdates = async (value: boolean) => {
+    setBusy('update-toggle')
+    try {
+      await call('set_permission', 'updates.check', value ? 'allowed' : 'denied')
+      await refresh()
+    } catch (e) {
+      notify('error', errMessage(e))
+    } finally {
+      setBusy(null)
+    }
+  }
 
   const saveName = async () => {
     setBusy('name')
@@ -302,6 +330,30 @@ export function SettingsPage() {
         </div>
 
         <div className="xl:col-span-5 space-y-4">
+          <Card>
+            <CardTitle
+              title="Mises à jour"
+              subtitle={
+                boot.services.update.update_available
+                  ? `La version ${boot.services.update.latest_version} est disponible.`
+                  : `Version installée : ${boot.app.version}`
+              }
+              icon={Download}
+              action={
+                <Button size="sm" loading={busy === 'update'} disabled={!boot.services.update.enabled} onClick={() => void checkUpdate()}>
+                  Vérifier
+                </Button>
+              }
+            />
+            <SwitchRow
+              title="Me prévenir des nouvelles versions"
+              description="NEMESIS demande à GitHub s'il existe une nouvelle version, puis affiche une notification Windows. Rien ne s'installe sans ton clic."
+              checked={updatePermission?.effective_mode === 'allowed'}
+              disabled={busy === 'update-toggle' || (updatePermission?.ceiling != null && updatePermission.ceiling !== 'allowed')}
+              onChange={(value) => void toggleUpdates(value)}
+            />
+          </Card>
+
           <Card>
             <CardTitle title="À propos de NEMESIS" subtitle="Logiciel open source local-first." icon={Info} />
             <div className="space-y-2.5 text-[12.5px]">

@@ -185,7 +185,7 @@ export interface UserServicesStatus {
     message: string | null
   }
   network: NetworkStatus
-  update: { enabled: boolean; update_available: boolean }
+  update: { enabled: boolean; update_available: boolean; latest_version: string | null; installable: boolean }
   app: { name: string | null; version: string | null }
 }
 

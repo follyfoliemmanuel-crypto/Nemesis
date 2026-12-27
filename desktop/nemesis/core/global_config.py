@@ -10,6 +10,9 @@ from typing import Any, Callable, Dict
 
 # Configuration globale non secrète de NEMESIS (`core/config.json`).
 # Aucune clé API ni aucun secret ne doit jamais être écrit ici.
+# Dépôt public où sont publiées les versions officielles de NEMESIS.
+OFFICIAL_UPDATE_REPO = "follyfoliemmanuel-crypto/Nemesis"
+
 DEFAULT_PROVIDERS_GLOBAL: Dict[str, Dict[str, Any]] = {
     "gemini": {
         "enabled": False,
@@ -54,8 +57,8 @@ def default_core_config() -> Dict[str, Any]:
             "cloud_enabled": False,
             "hub_url": "",
             "agent_id": "nemesis-desktop",
-            "check_updates": False,
-            "update_repo": "",
+            "check_updates": True,
+            "update_repo": OFFICIAL_UPDATE_REPO,
             "cloud_consent": False,
         },
         "settings": {

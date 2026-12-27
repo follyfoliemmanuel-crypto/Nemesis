@@ -18,6 +18,7 @@ if str(TESTS_ROOT) not in sys.path:
 
 from test_identity import CODE_RE, FakeClock, MemorySecrets, OWNER_PASSWORD, OWNER_PASSWORD_2
 
+from nemesis import __version__
 from nemesis.ai.providers import AIError
 from nemesis.api.admin_bridge import AdminBridge
 from nemesis.api.user_bridge import UserBridge
@@ -202,6 +203,8 @@ class BridgeSeparationTests(BridgeTestCase):
             "resolve_confirmation",
             "assistant_prepare",
             "assistant_run",
+            "check_app_update",
+            "install_app_update",
             "scan_folder",
             "sort_folder",
             "undo_last_batch",
@@ -643,7 +646,7 @@ class AdminBridgeFlowTests(BridgeTestCase):
             self.admin.rename_profile("local", "  ")
 
         payload = self.admin.list_profile_permissions("travail")
-        self.assertEqual(len(payload["permissions"]), 11)
+        self.assertEqual(len(payload["permissions"]), 12)
         self.assertEqual(
             next(p for p in payload["permissions"] if p["capability"] == "files.read")["effective_mode"],
             "allowed",
@@ -1031,8 +1034,9 @@ class AdminBridgeFlowTests(BridgeTestCase):
         self.assertEqual(profile_logs["source"], "profiles")
 
         updates = self.admin.updates_status()
-        self.assertEqual(updates["current_version"], "1.1.0")
-        self.assertFalse(updates["check_updates"])
+        self.assertEqual(updates["current_version"], __version__)
+        self.assertTrue(updates["check_updates"])
+        self.admin.update_services({"check_updates": False})
         with self.assertRaises(ValueError):
             self.admin.check_updates()
         self.admin.update_services({"check_updates": True, "update_repo": "proprietaire/depot"})

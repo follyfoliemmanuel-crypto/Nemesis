@@ -161,7 +161,12 @@ class UserBridge:
                 "message": ai.get("message"),
             },
             "network": {"online": bool(network.get("online", False)), "mode": "connected" if network.get("online") else "local"},
-            "update": {"enabled": bool(update.get("enabled", False)), "update_available": bool(latest.get("update_available", False))},
+            "update": {
+                "enabled": bool(update.get("enabled", False)) and update.get("permission") != "denied",
+                "update_available": bool(latest.get("update_available", False)),
+                "latest_version": str(latest.get("latest_version") or "").lstrip("vV") or None,
+                "installable": bool(latest.get("installer")),
+            },
             "app": {"name": app.get("name"), "version": app.get("version")},
         }
 
@@ -394,6 +399,18 @@ class UserBridge:
             folder if isinstance(folder, str) and folder else None,
             timezone_name if isinstance(timezone_name, str) and timezone_name else None,
         )
+
+    def check_app_update(self) -> Dict[str, Any]:
+        """Cherche une nouvelle version de NEMESIS (dépôt fixé par l'administrateur)."""
+        info = self._service.check_updates()
+        return {
+            "ok": True,
+            "update_available": bool(info.get("update_available", False)),
+            "latest_version": str(info.get("latest_version") or "").lstrip("vV") or None,
+        }
+
+    def install_app_update(self) -> Dict[str, Any]:
+        return self._service.install_update()
 
     def assistant_run(self, plan_id: str) -> Dict[str, Any]:
         if not isinstance(plan_id, str) or not plan_id:

@@ -169,7 +169,7 @@ export function ServicesPage() {
             <p className="text-[13px] mt-1 max-w-3xl leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
               NEMESIS fonctionne à 100 % en local. Les services ci-dessous sont des <strong style={{ color: 'var(--text-primary)' }}>extensions facultatives</strong> :
               aucun n'est activé sans autorisation explicite. Leur configuration technique est réservée au propriétaire de l'installation
-              dans <strong style={{ color: 'var(--text-primary)' }}>NEMESIS ADMIN</strong>.
+              dans <strong style={{ color: 'var(--text-primary)' }}>l’espace admin</strong>.
             </p>
             <div className="flex flex-wrap gap-2 mt-3">
               <Badge tone="success" icon={ShieldCheck}>Mode local toujours actif</Badge>
@@ -193,7 +193,7 @@ export function ServicesPage() {
           <Card>
             <CardTitle
               title="État des services"
-              subtitle="Vue en lecture seule : la configuration est gérée par le propriétaire dans NEMESIS ADMIN."
+              subtitle="Vue en lecture seule : la configuration est gérée par le propriétaire dans l’espace admin."
               icon={Info}
             />
             <div className="space-y-3">
@@ -262,7 +262,7 @@ export function ServicesPage() {
                 </div>
               </div>
 
-              <Alert tone="info" title="Configuration réservée à NEMESIS ADMIN">
+              <Alert tone="info" title="Configuration réservée à l’espace admin">
                 L'activation du Hub Cloud, des fournisseurs IA, des mises à jour et des secrets techniques est protégée par
                 l'authentification du propriétaire. Cette interface ne peut ni les lire ni les modifier.
               </Alert>
@@ -272,7 +272,7 @@ export function ServicesPage() {
           <Card>
             <CardTitle
               title="Profils locaux"
-              subtitle="Conteneurs de données sans compte ni mot de passe. Les profils sont créés et gérés dans NEMESIS ADMIN."
+              subtitle="Conteneurs de données sans compte ni mot de passe. Les profils sont créés et gérés dans l’espace admin."
               icon={UserRound}
             />
             {profiles.length === 0 ? (

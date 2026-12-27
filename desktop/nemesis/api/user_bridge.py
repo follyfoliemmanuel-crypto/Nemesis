@@ -1,6 +1,9 @@
 from __future__ import annotations
 
 import json
+import os
+import subprocess
+import sys
 from typing import Any, Dict, List, Optional
 
 from nemesis.ai.providers import AIError
@@ -252,7 +255,7 @@ class UserBridge:
         if unknown:
             raise ValueError(
                 "Les préférences IA personnelles se limitent au consentement et à la mémoire ; "
-                "la configuration des fournisseurs est réservée à NEMESIS ADMIN."
+                "la configuration des fournisseurs est réservée à l’espace admin."
             )
         clean: Dict[str, Any] = {}
         for key in _AI_PREF_KEYS:
@@ -399,6 +402,20 @@ class UserBridge:
             folder if isinstance(folder, str) and folder else None,
             timezone_name if isinstance(timezone_name, str) and timezone_name else None,
         )
+
+    def open_admin(self) -> Dict[str, Any]:
+        """Ouvre l'espace admin dans sa propre fenêtre et son propre processus.
+
+        La commande est fixe et n'accorde aucun droit : l'espace admin exige sa propre connexion.
+        """
+        command = [sys.executable] if getattr(sys, "frozen", False) else [sys.executable, "-m", "nemesis"]
+        # PyInstaller : le nouveau processus doit être une instance indépendante.
+        env = {**os.environ, "PYINSTALLER_RESET_ENVIRONMENT": "1"}
+        try:
+            subprocess.Popen([*command, "--admin"], env=env, close_fds=True)
+        except OSError as exc:
+            raise RuntimeError("Impossible d'ouvrir l'espace admin.") from exc
+        return {"ok": True}
 
     def check_app_update(self) -> Dict[str, Any]:
         """Cherche une nouvelle version de NEMESIS (dépôt fixé par l'administrateur)."""

@@ -300,7 +300,7 @@ export function RuleEditor({ initial, folders, onSubmit, onCancel, submitLabel =
         </div>
       ) : (
         <Alert tone="info" title="Génération par IA facultative">
-          Aucune IA n'est disponible sur cet ordinateur pour le moment. Le propriétaire de l'installation peut l'activer dans NEMESIS ADMIN ; vous pouvez aussi remplir le formulaire manuellement ou partir d'un modèle.
+          Aucune IA n'est disponible sur cet ordinateur pour le moment. Le propriétaire de l'installation peut l'activer dans l’espace admin ; vous pouvez aussi remplir le formulaire manuellement ou partir d'un modèle.
         </Alert>
       )}
 

@@ -43,20 +43,20 @@ class AdminBridge:
         self._bound_window = window
         try:
             events = getattr(window, "events", None)
+
+            def _lock_quietly(*_args: Any, **_kwargs: Any) -> None:
+                # Retourne None : le verrouillage ne doit pas annuler la fermeture/masquage.
+                try:
+                    self.lock()
+                except Exception:
+                    pass
+
             closing = getattr(events, "closing", None)
             if closing is not None:
-                def _on_closing(*_args: Any, **_kwargs: Any) -> None:
-                    # Retourne None : le verrouillage ne doit pas annuler la fermeture/masquage.
-                    try:
-                        self.lock()
-                    except Exception:
-                        pass
-                    return None
-
-                closing += _on_closing
+                closing += _lock_quietly
             closed = getattr(events, "closed", None)
             if closed is not None:
-                closed += self.lock
+                closed += _lock_quietly
         except Exception:
             self._bound_window = None
             raise

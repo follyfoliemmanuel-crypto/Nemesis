@@ -203,6 +203,7 @@ class BridgeSeparationTests(BridgeTestCase):
             "resolve_confirmation",
             "assistant_prepare",
             "assistant_run",
+            "open_admin",
             "check_app_update",
             "install_app_update",
             "scan_folder",

@@ -7,7 +7,7 @@
 ; %LOCALAPPDATA%\NEMESIS et ne sont jamais supprimées par la désinstallation.
 
 #ifndef MyAppVersion
-  #define MyAppVersion "1.2.0"
+  #define MyAppVersion "1.2.1"
 #endif
 #define MyAppName "NEMESIS"
 #define MyAppPublisher "Projet NEMESIS (open source AGPL-3.0)"
@@ -74,9 +74,12 @@ Name: "autostart"; Description: "{cm:AutoStart}"; GroupDescription: "{cm:AutoSta
 [Files]
 Source: "..\dist\NEMESIS\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
+; L'espace admin s'ouvre depuis les Réglages : l'ancien raccourci séparé est retiré.
+[InstallDelete]
+Type: files; Name: "{group}\{#MyAppName} ADMIN.lnk"
+
 [Icons]
 Name: "{group}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Comment: "{#MyAppName} — assistant local-first"
-Name: "{group}\{#MyAppName} ADMIN"; Filename: "{app}\{#MyAppExeName}"; Parameters: "--admin"; Comment: "Configuration protégée de {#MyAppName}"
 Name: "{group}\Désinstaller {#MyAppName}"; Filename: "{uninstallexe}"
 Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Comment: "{#MyAppName} — assistant local-first"; Tasks: desktopicon
 

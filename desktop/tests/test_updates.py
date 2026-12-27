@@ -110,5 +110,14 @@ class UpdateTests(unittest.TestCase):
         self.launch.assert_not_called()
 
 
+class OpenAdminTests(unittest.TestCase):
+    def test_button_only_starts_the_fixed_admin_command(self) -> None:
+        with mock.patch("nemesis.api.user_bridge.subprocess.Popen") as popen:
+            self.assertEqual({"ok": True}, UserBridge(mock.Mock()).open_admin())
+        command = popen.call_args.args[0]
+        self.assertEqual("--admin", command[-1])
+        self.assertNotIn("shell", popen.call_args.kwargs)
+
+
 if __name__ == "__main__":
     unittest.main()

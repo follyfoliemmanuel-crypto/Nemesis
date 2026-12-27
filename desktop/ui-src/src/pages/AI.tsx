@@ -84,7 +84,7 @@ export function AIPage() {
           <Card>
             <CardTitle
               title="Intelligence artificielle"
-              subtitle="L'IA de NEMESIS est configurée une fois pour toutes par NEMESIS ADMIN. Vous en profitez pleinement sans jamais saisir de clé ni de paramètre technique."
+              subtitle="L'IA de NEMESIS est configurée une fois pour toutes par l’espace admin. Vous en profitez pleinement sans jamais saisir de clé ni de paramètre technique."
               icon={BrainCircuit}
               action={
                 <Badge tone={!configured ? 'neutral' : ai.available ? 'success' : 'warning'}>
@@ -129,8 +129,8 @@ export function AIPage() {
                 <Alert tone={configured ? 'warning' : 'info'} title={configured ? 'IA indisponible' : 'IA non configurée'}>
                   {ai.message || statusHint}{' '}
                   {configured
-                    ? 'Le mode local (tri, règles, rapports, surveillance) reste entièrement fonctionnel. Si le problème persiste, contactez le propriétaire de l’installation (NEMESIS ADMIN).'
-                    : 'Le tri, la surveillance, les règles et les rapports fonctionnent sans IA. Le propriétaire de l’installation peut activer un fournisseur dans NEMESIS ADMIN.'}
+                    ? 'Le mode local (tri, règles, rapports, surveillance) reste entièrement fonctionnel. Si le problème persiste, contactez le propriétaire de l’installation (espace admin).'
+                    : 'Le tri, la surveillance, les règles et les rapports fonctionnent sans IA. Le propriétaire de l’installation peut activer un fournisseur dans l’espace admin.'}
                 </Alert>
               )}
 
@@ -167,7 +167,7 @@ export function AIPage() {
           <Card>
             <CardTitle
               title="Mes préférences IA"
-              subtitle="Ces réglages sont propres à votre profil local. Ils ne modifient jamais la configuration technique gérée par NEMESIS ADMIN."
+              subtitle="Ces réglages sont propres à votre profil local. Ils ne modifient jamais la configuration technique gérée par l’espace admin."
               icon={Save}
             />
             <div className="divide-y" style={{ borderColor: 'var(--border-subtle)' }}>
@@ -298,7 +298,7 @@ export function AIPage() {
               <li className="flex gap-2.5">
                 <Lock size={15} className="shrink-0 mt-0.5" style={{ color: 'var(--success)' }} />
                 <span>
-                  Les clés et réglages techniques sont gérés exclusivement par le propriétaire dans NEMESIS ADMIN, protégé par mot de passe et
+                  Les clés et réglages techniques sont gérés exclusivement par le propriétaire dans l’espace admin, protégé par mot de passe et
                   double authentification. Ils ne sont jamais exposés à cette interface.
                 </span>
               </li>

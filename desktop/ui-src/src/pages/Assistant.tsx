@@ -29,7 +29,7 @@ const SUGGESTIONS = [
 ]
 
 const REASON_HINTS: Record<string, string> = {
-  no_provider: "Aucun fournisseur IA n'est configuré sur cet ordinateur. Le propriétaire de l'installation peut l'activer dans NEMESIS ADMIN.",
+  no_provider: "Aucun fournisseur IA n'est configuré sur cet ordinateur. Le propriétaire de l'installation peut l'activer dans l’espace admin.",
   disabled: 'Le service IA est temporairement désactivé par le propriétaire de l’installation.',
   permission_denied: 'Autorisez « Services IA externes » et « Accès réseau » dans la page Permissions.',
   offline: 'Aucune connexion Internet : le fournisseur IA distant est indisponible. Le mode local reste pleinement fonctionnel.',

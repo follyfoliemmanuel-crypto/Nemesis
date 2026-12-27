@@ -327,7 +327,7 @@ class AIManager:
         ollama_url: Optional[str] = None,
     ) -> Dict[str, Any]:
         if self.gateway is not None:
-            raise AIError("La configuration des fournisseurs IA est réservée à NEMESIS ADMIN.")
+            raise AIError("La configuration des fournisseurs IA est réservée à l’espace admin.")
         if provider not in PROVIDERS:
             raise AIError("Fournisseur IA inconnu.")
         cfg = self.ai_config
@@ -597,7 +597,7 @@ class AIManager:
 
     def probe(self, provider: Optional[str] = None) -> Dict[str, Any]:
         if self.gateway is not None:
-            raise AIError("Le test des fournisseurs IA est réservé à NEMESIS ADMIN.")
+            raise AIError("Le test des fournisseurs IA est réservé à l’espace admin.")
         p = provider or self._provider()
         if p == "none":
             return {"ok": True, "message": "Mode local sans IA : aucun service à contacter."}

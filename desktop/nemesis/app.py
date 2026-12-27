@@ -28,6 +28,23 @@ def resource_path(relative: str) -> Path:
     return Path(__file__).resolve().parents[1] / relative
 
 
+def focus_window(title: str) -> bool:
+    """Ramène au premier plan une fenêtre NEMESIS déjà ouverte."""
+    if sys.platform != "win32":
+        return False
+    import ctypes
+
+    user32 = ctypes.windll.user32
+    user32.FindWindowW.restype = ctypes.c_void_p
+    user32.FindWindowW.argtypes = [ctypes.c_wchar_p, ctypes.c_wchar_p]
+    handle = user32.FindWindowW(None, title)
+    if not handle:
+        return False
+    user32.ShowWindow(ctypes.c_void_p(handle), 9)  # SW_RESTORE
+    user32.SetForegroundWindow(ctypes.c_void_p(handle))
+    return True
+
+
 def setup_logging(log_dir: Path) -> None:
     log_dir.mkdir(parents=True, exist_ok=True)
     formatter = logging.Formatter(
@@ -46,6 +63,7 @@ def setup_logging(log_dir: Path) -> None:
         root.addHandler(stream)
 
 
+ADMIN_WINDOW_TITLE = f"{APP_NAME} — Espace admin"
 INSTANCE_PREFIX = "Local\\NEMESIS_Desktop"
 
 
@@ -190,6 +208,8 @@ def run_desktop(debug: bool = False, admin: bool = False, profile_id: str = DEFA
     instance = SingleInstance(instance_mutex_name(admin, profile_id))
     if not instance.acquire():
         logger.warning("NEMESIS est déjà en cours d'exécution (%s).", instance.name)
+        if admin:
+            focus_window(ADMIN_WINDOW_TITLE)
         return 0
 
     # Deux ponts distincts et à liste blanche : USER (sans compte) ou ADMIN (portail privé).
@@ -198,12 +218,12 @@ def run_desktop(debug: bool = False, admin: bool = False, profile_id: str = DEFA
     runtime: Optional[UserRuntime] = None
     if admin:
         bridge: Any = AdminBridge(core)
-        logger.info("%s v%s — portail NEMESIS ADMIN démarré", APP_NAME, __version__)
+        logger.info("%s v%s — espace admin démarré", APP_NAME, __version__)
     else:
         runtime = UserRuntime(core, profile_id, start=True)
         bridge = UserBridge(runtime.service, core)
         logger.info(
-            "%s v%s — NEMESIS USER démarré (profil: %s, données : %s)",
+            "%s v%s — démarré (profil: %s, données : %s)",
             APP_NAME,
             __version__,
             runtime.profile_id,
@@ -235,7 +255,7 @@ def run_desktop(debug: bool = False, admin: bool = False, profile_id: str = DEFA
 
     try:
         ui_url = resolve_ui_url(admin=admin)
-        window_title = f"{APP_NAME} ADMIN" if admin else f"{APP_NAME} USER"
+        window_title = ADMIN_WINDOW_TITLE if admin else APP_NAME
         window = webview.create_window(
             window_title,
             url=ui_url,
@@ -256,13 +276,13 @@ def run_desktop(debug: bool = False, admin: bool = False, profile_id: str = DEFA
             runtime.service.quit_callback = quit_app
 
         def on_closing() -> bool:
-            # En mode ADMIN, le masquage dans la zone de notification vaut verrouillage :
-            # la session est révoquée avant de cacher la fenêtre, jamais laissée active.
+            # Fermer l'espace admin verrouille la session et quitte vraiment (aucune icône cachée).
             if admin:
                 try:
                     bridge.lock()
                 except Exception:
                     logger.exception("Verrouillage ADMIN impossible lors de la fermeture de fenêtre")
+                return True
             if tray.available and not state["quitting"]:
                 try:
                     window.hide()
@@ -272,10 +292,12 @@ def run_desktop(debug: bool = False, admin: bool = False, profile_id: str = DEFA
             return True
 
         window.events.closing += on_closing
-        tray.start()
+        if not admin:
+            tray.start()
 
         start_kwargs: dict[str, Any] = {"debug": debug}
-        storage = paths["root"] / "webview"
+        # Dossiers séparés : pywebview efface le sien à la fermeture, sans toucher à l'autre fenêtre.
+        storage = paths["root"] / ("webview-admin" if admin else "webview")
         storage.mkdir(parents=True, exist_ok=True)
         try:
             webview.start(storage_path=str(storage), **start_kwargs)
@@ -323,11 +345,11 @@ def main(argv: Optional[list[str]] = None) -> int:
     parser = argparse.ArgumentParser(prog="nemesis", description=f"{APP_NAME} — assistant local Windows")
     parser.add_argument("--version", action="store_true", help="Affiche la version et quitte.")
     parser.add_argument("--debug", action="store_true", help="Active le mode debug de l'interface.")
-    parser.add_argument("--admin", action="store_true", help="Ouvre le portail privé NEMESIS ADMIN.")
+    parser.add_argument("--admin", action="store_true", help="Ouvre l'espace admin.")
     parser.add_argument(
         "--profile",
         default=DEFAULT_PROFILE_ID,
-        help="Profil local NEMESIS USER à ouvrir (par défaut : local).",
+        help="Profil local à ouvrir (par défaut : local).",
     )
     parser.add_argument("--autostart-start", action="store_true", help="Lancement automatique au démarrage de session.")
     parser.add_argument("--check", action="store_true", help="Vérifie le noyau local sans ouvrir de fenêtre.")

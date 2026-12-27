@@ -227,7 +227,7 @@ export function EnrollmentScreen({ onEnrolled }: { onEnrolled: () => void }) {
 
   if (bundle) {
     return (
-      <AuthLayout title="NEMESIS ADMIN" subtitle="Enrôlement du propriétaire — double authentification">
+      <AuthLayout title="Espace admin" subtitle="Enrôlement du propriétaire — double authentification">
         <EnrollmentBundleView
           bundle={bundle}
           title="Configurer votre application d'authentification"
@@ -240,7 +240,7 @@ export function EnrollmentScreen({ onEnrolled }: { onEnrolled: () => void }) {
   }
 
   return (
-    <AuthLayout title="NEMESIS ADMIN" subtitle="Premier démarrage — création du propriétaire unique">
+    <AuthLayout title="Espace admin" subtitle="Premier démarrage — création du propriétaire unique">
       <Card className="p-5 md:p-6">
         <div className="flex items-start gap-3 mb-4">
           <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl" style={{ background: 'var(--accent-soft)', color: 'var(--accent)' }}>
@@ -249,7 +249,7 @@ export function EnrollmentScreen({ onEnrolled }: { onEnrolled: () => void }) {
           <div>
             <h2 className="text-[16px] font-bold" style={{ color: 'var(--text-primary)' }}>Créer le propriétaire de l'installation</h2>
             <p className="text-[12.5px] mt-1 leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
-              NEMESIS ADMIN est réservé à une seule personne : vous. NEMESIS USER reste sans compte ni mot de passe. Un nouveau couple
+              L’espace admin est réservé à une seule personne : vous. L’application NEMESIS reste sans compte ni mot de passe. Un nouveau couple
               mot de passe + TOTP sera exigé après 120 secondes pour les opérations sensibles.
             </p>
           </div>
@@ -350,7 +350,7 @@ export function LoginScreen({
   }
 
   return (
-    <AuthLayout title="NEMESIS ADMIN" subtitle="Connexion du propriétaire — mot de passe + TOTP obligatoires">
+    <AuthLayout title="Espace admin" subtitle="Connexion du propriétaire — mot de passe + TOTP obligatoires">
       <Card className="p-5 md:p-6">
         <div className="flex items-start gap-3 mb-4">
           <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl" style={{ background: 'var(--accent-soft)', color: 'var(--accent)' }}>
@@ -449,7 +449,7 @@ export function RecoverScreen({ onDone, onBack }: { onDone: (username: string) =
 
   if (bundle) {
     return (
-      <AuthLayout title="NEMESIS ADMIN" subtitle="Récupération — nouvel enrôlement TOTP">
+      <AuthLayout title="Espace admin" subtitle="Récupération — nouvel enrôlement TOTP">
         <EnrollmentBundleView
           bundle={bundle}
           title="Nouveau secret TOTP après récupération"
@@ -462,7 +462,7 @@ export function RecoverScreen({ onDone, onBack }: { onDone: (username: string) =
   }
 
   return (
-    <AuthLayout title="NEMESIS ADMIN" subtitle="Récupération d'urgence par code à usage unique">
+    <AuthLayout title="Espace admin" subtitle="Récupération d'urgence par code à usage unique">
       <Card className="p-5 md:p-6">
         <div className="flex items-start gap-3 mb-4">
           <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl" style={{ background: 'var(--warning-soft)', color: 'var(--warning)' }}>
@@ -701,7 +701,7 @@ export function AdminLoadingScreen({ label }: { label: string }) {
         <img src={logo} alt="NEMESIS" className="h-[72px] w-[72px] object-contain" />
       </div>
       <div className="text-lg font-bold tracking-tight" style={{ color: 'var(--text-primary)' }}>
-        NEMESIS ADMIN
+        Espace admin
       </div>
       <div className="flex items-center gap-2 text-xs" style={{ color: 'var(--text-secondary)' }}>
         <Loader2 size={16} className="animate-spin" /> {label}

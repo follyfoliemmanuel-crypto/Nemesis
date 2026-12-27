@@ -252,7 +252,7 @@ export function Onboarding() {
                 {step === 0 && "Un assistant Windows local-first : vos fichiers, règles et données restent sur votre ordinateur."}
                 {step === 1 && "NEMESIS ne lit et ne range que les dossiers que vous choisissez. Vous pourrez en ajouter ou en retirer à tout moment."}
                 {step === 2 && "Choisissez le comportement par défaut. Les déplacements et renommages demandent votre confirmation sauf si vous en décidez autrement."}
-                {step === 3 && "L'IA est configurée par le propriétaire de l'installation dans NEMESIS ADMIN. Vous en profitez pleinement sans jamais saisir de clé ni de paramètre technique."}
+                {step === 3 && "L'IA est configurée par le propriétaire de l'installation dans l’espace admin. Vous en profitez pleinement sans jamais saisir de clé ni de paramètre technique."}
                 {step === 4 && "Personnalisez l'apparence, puis vérifiez votre configuration avant d'être prêt."}
               </p>
             </div>
@@ -454,7 +454,7 @@ export function Onboarding() {
                             ? 'Prête à être utilisée après votre consentement explicite pour chaque envoi.'
                             : 'Le modèle fonctionne localement : aucune donnée ne quitte ce PC.'
                           : aiReason
-                        : "Le propriétaire de l'installation peut activer un modèle local ou un fournisseur distant dans NEMESIS ADMIN. Sans IA, tout NEMESIS reste entièrement fonctionnel."}
+                        : "Le propriétaire de l'installation peut activer un modèle local ou un fournisseur distant dans l’espace admin. Sans IA, tout NEMESIS reste entièrement fonctionnel."}
                     </div>
                   </div>
                 </div>

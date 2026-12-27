@@ -54,6 +54,18 @@ export function SettingsPage() {
 
   const updatePermission = boot.permissions.find((item) => item.capability === 'updates.check')
 
+  const openAdmin = async () => {
+    setBusy('admin')
+    try {
+      await call('open_admin')
+      notify('success', 'L’espace admin s’ouvre dans une autre fenêtre.')
+    } catch (e) {
+      notify('error', errMessage(e))
+    } finally {
+      setBusy(null)
+    }
+  }
+
   const checkUpdate = async () => {
     setBusy('update')
     try {
@@ -355,6 +367,19 @@ export function SettingsPage() {
           </Card>
 
           <Card>
+            <CardTitle
+              title="Espace admin"
+              subtitle="IA, services, sécurité et limites. Réservé au propriétaire de ce PC, avec mot de passe et code."
+              icon={ShieldAlert}
+              action={
+                <Button size="sm" loading={busy === 'admin'} onClick={() => void openAdmin()}>
+                  Ouvrir
+                </Button>
+              }
+            />
+          </Card>
+
+          <Card>
             <CardTitle title="À propos de NEMESIS" subtitle="Logiciel open source local-first." icon={Info} />
             <div className="space-y-2.5 text-[12.5px]">
               {[
@@ -377,7 +402,7 @@ export function SettingsPage() {
               </div>
               <div className="hint mt-1.5">
                 Les exports, sauvegardes, vérifications d'intégrité et l'effacement des données locales sont des opérations
-                d'administration réalisées depuis NEMESIS ADMIN par le propriétaire de l'installation.
+                d'administration réalisées depuis l’espace admin par le propriétaire de l'installation.
               </div>
             </div>
             <div className="mt-4 flex flex-wrap gap-2">
@@ -394,7 +419,7 @@ export function SettingsPage() {
                 Aucun compte, aucun mot de passe, aucun serveur central. Fichiers, règles, historique, rapports et base SQLite restent sur ce PC.
               </Alert>
               <Alert tone="info" title="Services facultatifs">
-                IA, Hub Cloud et mises à jour sont configurés globalement par le propriétaire dans NEMESIS ADMIN. Vous gardez le contrôle
+                IA, Hub Cloud et mises à jour sont configurés globalement par le propriétaire dans l’espace admin. Vous gardez le contrôle
                 de vos permissions personnelles et de vos préférences IA.
               </Alert>
               <div className="flex flex-wrap gap-2">

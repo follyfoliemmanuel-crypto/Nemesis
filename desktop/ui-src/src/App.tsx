@@ -9,6 +9,7 @@ import type { Bootstrap, PageId, ThemeMode } from './types'
 import { PAGES, getPage } from './navigation/registry'
 import { Header } from './components/Header'
 import { UpdateBanner } from './components/UpdateBanner'
+import { NotificationPrompt } from './components/NotificationPrompt'
 import { ConfirmationsModal } from './components/ConfirmationsModal'
 import { Onboarding } from './components/Onboarding'
 import { ToastStack, useToasts } from './components/Toasts'
@@ -139,6 +140,7 @@ function DesktopApp() {
       const data = await call<Bootstrap>('get_bootstrap')
       setBoot(data)
       applyTheme(data.config.theme)
+      if (data.services.update.updated_from) notify('success', `NEMESIS est à jour : version ${data.app.version}.`)
       setPhase('ready')
     } catch (e) {
       setError(errMessage(e))
@@ -266,6 +268,7 @@ function DesktopApp() {
         <div className="h-full flex flex-col overflow-hidden" style={{ background: 'var(--bg-app)' }}>
           <Header page={page} />
           <UpdateBanner />
+          <NotificationPrompt />
           <main id="nemesis-main" className="flex-1 overflow-y-auto px-4 md:px-6 py-5 md:py-7">
             <div className="mx-auto w-full max-w-[1280px] fade-in" key={page}>
               {pageDef.title && (

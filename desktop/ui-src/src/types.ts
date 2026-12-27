@@ -185,7 +185,7 @@ export interface UserServicesStatus {
     message: string | null
   }
   network: NetworkStatus
-  update: { enabled: boolean; update_available: boolean; latest_version: string | null; installable: boolean }
+  update: { enabled: boolean; update_available: boolean; latest_version: string | null; installable: boolean; updated_from: string | null }
   app: { name: string | null; version: string | null }
 }
 
@@ -219,12 +219,18 @@ export interface DashboardData {
   cloud: { available: boolean; online: boolean }
 }
 
+export interface NotificationsStatus {
+  state: 'ask' | 'on' | 'off'
+  blocked_by_windows: boolean
+}
+
 export interface Bootstrap {
   app: AppInfo
   onboarding_completed: boolean
   config: AppConfig
   network: NetworkStatus
   autostart_enabled: boolean
+  notifications: NotificationsStatus
   watcher: { mode: string; watched_folders: string[]; last_error: string | null }
   dashboard: DashboardData
   permissions: PermissionRow[]

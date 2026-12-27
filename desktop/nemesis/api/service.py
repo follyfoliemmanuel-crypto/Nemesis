@@ -21,6 +21,8 @@ from nemesis.cloud.connector import CloudConnector, CloudError
 from nemesis.core import autostart as autostart_module
 from nemesis.core import backup as backup_module
 from nemesis.core import updates as updates_module
+from nemesis.core import notifications as notifications_module
+from nemesis.core import self_update
 from nemesis.core.config import (
     DEFAULT_CONFIG,
     import_legacy_config,
@@ -54,8 +56,6 @@ def _parse_iso(value: str) -> Optional[datetime]:
 UPDATE_FIRST_CHECK_SECONDS = 30.0
 UPDATE_CHECK_SECONDS = 6 * 3600.0
 UPDATE_RETRY_SECONDS = 600.0
-# Installation sans questions, fermeture de NEMESIS puis réouverture (voir packaging/installer.iss).
-INSTALLER_ARGUMENTS = "/SILENT /NORESTART /FORCECLOSEAPPLICATIONS /RELAUNCH=1"
 
 
 class NemesisService:
@@ -89,6 +89,8 @@ class NemesisService:
             self.db, self.config, ceilings_provider=ceilings_provider
         )
         self.executor = TaskExecutor(self.config, self.db, self.permissions, self.paths["reports"])
+        self.executor.notifier = self.notify_user
+        self._last_notification = 0.0
         self.rules = RuleEngine(self.db, self.config, self.executor)
         self.assistant = AssistantPlanner(self)
         self.ai = AIManager(
@@ -122,6 +124,11 @@ class NemesisService:
         self.quit_callback: Optional[Callable[[], None]] = None
         self._update_thread: Optional[threading.Thread] = None
         self._install_lock = threading.Lock()
+        self._update_progress: Dict[str, Any] = {"phase": "idle", "received": 0, "total": 0}
+        previous = self.db.get_setting("last_version")
+        self._updated_from = previous if previous and previous != __version__ else None
+        if previous != __version__:
+            self.db.set_setting("last_version", __version__)
         self._last_cloud_log_error: Optional[str] = None
         self.paths["updates"] = self.paths["root"] / "updates"
         self.paths["exports"] = self.paths["root"] / "exports"
@@ -304,6 +311,7 @@ class NemesisService:
                 "config": public_config(self.config),
                 "network": self.network.status(),
                 "autostart_enabled": autostart_module.is_enabled(),
+                "notifications": self.notifications_status(),
                 "watcher": {
                     "mode": self.watcher.mode if self.watcher else "stopped",
                     "watched_folders": [str(p) for p in resolved_folders(self.config)],
@@ -311,6 +319,46 @@ class NemesisService:
                 },
             }
         )
+
+    # ------------------------------------------------------------------ notifications Windows
+    def notifications_status(self) -> Dict[str, Any]:
+        state = self.config.get("notifications")
+        return {
+            "state": state if state in ("on", "off") else "ask",
+            "blocked_by_windows": not notifications_module.windows_allows(),
+        }
+
+    def set_notifications(self, enabled: bool) -> Dict[str, Any]:
+        self.config["notifications"] = "on" if enabled else "off"
+        self._save_config()
+        self.db.add_log("INFO", "settings_updated", "Notifications autorisées" if enabled else "Notifications coupées")
+        if enabled:
+            self.test_notification()
+        return self.notifications_status()
+
+    def test_notification(self) -> Dict[str, Any]:
+        sent = self._send_notification("Notifications activées", "NEMESIS te préviendra ici.")
+        return {"ok": sent}
+
+    def _send_notification(self, title: str, message: str) -> bool:
+        if self.config.get("notifications") != "on" or self.desktop_notifier is None:
+            return False
+        try:
+            self.desktop_notifier(title, message)
+            return True
+        except Exception:
+            logger.exception("Notification Windows impossible")
+            return False
+
+    def notify_user(self, title: str, message: str) -> bool:
+        """Notification d'une automatisation : au plus une toutes les 10 secondes."""
+        now = time.monotonic()
+        if self._last_notification and now - self._last_notification < 10:
+            return False
+        sent = self._send_notification(title, message)
+        if sent:
+            self._last_notification = now
+        return sent
 
     def _app_info(self) -> Dict[str, Any]:
         return {
@@ -797,6 +845,7 @@ class NemesisService:
                     "enabled": bool(self._update_settings().get("check_updates")),
                     "repo": self._update_settings().get("update_repo", ""),
                     "permission": self.permissions.check("updates.check"),
+                    "updated_from": self._updated_from,
                     "current_version": __version__,
                     "latest": self._latest_update,
                 },
@@ -857,6 +906,11 @@ class NemesisService:
     def _update_loop(self) -> None:
         delay = UPDATE_FIRST_CHECK_SECONDS
         while not self._stop_event.wait(delay):
+            if self._install_lock.acquire(blocking=False):
+                try:
+                    self_update.clean_up(self.paths["updates"])
+                finally:
+                    self._install_lock.release()
             delay = UPDATE_CHECK_SECONDS if self.auto_check_update() else UPDATE_RETRY_SECONDS
 
     def auto_check_update(self) -> bool:
@@ -869,10 +923,11 @@ class NemesisService:
                 return True
             version = str(info.get("latest_version") or "").lstrip("vV")
             self._refresh_interface()
-            if self.db.get_setting("update_notified_version") != version and self.desktop_notifier is not None:
-                self.desktop_notifier(
-                    f"NEMESIS {version} est disponible", "Clique ici pour ouvrir NEMESIS et installer la mise à jour."
-                )
+            if self.db.get_setting("update_notified_version") != version and self.config.get("notifications") == "on":
+                if not self._send_notification(
+                    f"NEMESIS {version} est disponible", "Clique ici pour ouvrir NEMESIS et faire la mise à jour."
+                ):
+                    return False
                 self.db.set_setting("update_notified_version", version)
             return True
         except Exception as exc:
@@ -887,14 +942,19 @@ class NemesisService:
                 logger.debug("Interface non prête pour un rafraîchissement")
 
     def install_update(self) -> Dict[str, Any]:
-        """Télécharge, vérifie puis lance l'installateur, uniquement après un clic de l'utilisateur."""
-        if sys.platform != "win32":
-            raise ValueError("L'installation automatique n'existe que sous Windows.")
+        """Télécharge, vérifie, puis confie l'installation à la fenêtre de mise à jour (après un clic)."""
+        if sys.platform != "win32" or not getattr(sys, "frozen", False):
+            raise ValueError("La mise à jour ne fonctionne que dans l'application installée.")
         if not self._install_lock.acquire(blocking=False):
             raise ValueError("L'installation est déjà en cours.")
         try:
             done = self.download_update()
-            os.startfile(done["path"], "open", INSTALLER_ARGUMENTS)
+            self._set_progress("prepare")
+            version = str(done["version"] or "").lstrip("vV")
+            self_update.start_helper(self.paths["updates"], Path(done["path"]), done["sha256"], version)
+            self._set_progress("restart")
+        except OSError as exc:
+            raise RuntimeError("Impossible de préparer la mise à jour (espace disque ou accès refusé).") from exc
         finally:
             self._install_lock.release()
         self.db.add_log("INFO", "update_install_started", f"Installation de la version {done['version']} lancée")
@@ -903,6 +963,12 @@ class NemesisService:
             timer.daemon = True
             timer.start()
         return {"ok": True, "version": done["version"]}
+
+    def _set_progress(self, phase: str, received: int = 0, total: int = 0) -> None:
+        self._update_progress = {"phase": phase, "received": received, "total": total}
+
+    def update_progress(self) -> Dict[str, Any]:
+        return dict(self._update_progress)
 
     def check_updates(self) -> Dict[str, Any]:
         svc = self._update_settings()
@@ -964,12 +1030,18 @@ class NemesisService:
                 with client.stream("GET", installer["url"]) as res:
                     if res.status_code >= 400:
                         raise RuntimeError(f"Téléchargement refusé (HTTP {res.status_code}).")
+                    total = int(res.headers.get("content-length") or installer.get("size") or 0)
+                    received = 0
+                    self._set_progress("download", 0, total)
                     with tmp.open("wb") as fh:
                         for chunk in res.iter_bytes():
                             fh.write(chunk)
+                            received += len(chunk)
+                            self._set_progress("download", received, total)
         except httpx.RequestError as exc:
             tmp.unlink(missing_ok=True)
             raise RuntimeError(f"Téléchargement impossible ({type(exc).__name__}).") from exc
+        self._set_progress("verify")
         if not updates_module.verify_sha256(tmp, expected):
             tmp.unlink(missing_ok=True)
             raise RuntimeError("Empreinte SHA-256 invalide : le fichier téléchargé a été supprimé.")

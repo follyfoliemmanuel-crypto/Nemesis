@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import logging
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from nemesis.core.db import LocalDatabase
 from nemesis.engine.doc_processor import process_excel_file, process_pdf_file
@@ -61,6 +61,8 @@ class TaskExecutor:
         self.db = db
         self.permissions = permissions
         self.reports_dir = Path(reports_dir)
+        # Notification Windows (titre, message), fournie par le service.
+        self.notifier: Optional[Callable[[str, str], Any]] = None
 
     # ------------------------------------------------------------------ public
     def execute(
@@ -353,6 +355,8 @@ class TaskExecutor:
             f"Action demandée : {ACTION_LABELS.get(action, action)}. "
             "Vérifiez les chemins concernés avant d'autoriser."
         )
+        if rule_id and self.notifier is not None:
+            self.notifier("Une automatisation attend ton accord", ACTION_LABELS.get(action, action))
         details = {"action": action, "payload": payload}
         return self.permissions.request_confirmation(
             kind="task",
@@ -399,6 +403,8 @@ class TaskExecutor:
         if action == "notify":
             message = str(payload.get("message") or "Notification NEMESIS")
             self.db.add_log("INFO", "notification", message, {"rule_id": rule_id})
+            if self.notifier is not None:
+                self.notifier("NEMESIS", message)
             return {"message": message, "notified": True}, "completed"
 
         if action == "scan_folder":

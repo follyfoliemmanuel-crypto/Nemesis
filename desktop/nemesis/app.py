@@ -352,6 +352,7 @@ def main(argv: Optional[list[str]] = None) -> int:
         help="Profil local à ouvrir (par défaut : local).",
     )
     parser.add_argument("--autostart-start", action="store_true", help="Lancement automatique au démarrage de session.")
+    parser.add_argument("--apply-update", metavar="FICHIER", help=argparse.SUPPRESS)
     parser.add_argument("--check", action="store_true", help="Vérifie le noyau local sans ouvrir de fenêtre.")
     args = parser.parse_args(argv)
     if args.version or args.check:
@@ -359,6 +360,12 @@ def main(argv: Optional[list[str]] = None) -> int:
     if args.version:
         print(f"{APP_NAME} {__version__}")
         return 0
+    if args.apply_update:
+        from nemesis.updater_window import run_updater
+
+        paths = ensure_dirs()
+        setup_logging(paths["logs"])
+        return run_updater(Path(args.apply_update), resource_path("assets/logo.png"), paths["root"] / "webview-update")
     if args.check:
         paths = ensure_dirs()
         setup_logging(paths["logs"])

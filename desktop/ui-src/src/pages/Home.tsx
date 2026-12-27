@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react'
-import { ArrowRight, Check, FolderOpen, FolderPlus, Loader2, Repeat, ShieldCheck, Undo2 } from 'lucide-react'
+import { ArrowRight, CalendarClock, Check, FileText, FolderInput, FolderOpen, FolderPlus, Loader2, Repeat, ScanSearch, ShieldCheck, Undo2 } from 'lucide-react'
+import logo from '../assets/logo.png'
 import { call } from '../lib/bridge'
 import { errMessage, useApp } from '../lib/app-context'
 import { usePickFolder } from '../lib/actions'
@@ -8,10 +9,10 @@ import type { AssistantPlan, AssistantRun } from '../types'
 import { Badge, Button } from '../components/ui'
 
 const SUGGESTIONS = [
-  'Range mes téléchargements',
-  'Range les PDF de mes téléchargements',
-  'Analyse mes téléchargements',
-  'Chaque vendredi à 18 h, range mes téléchargements',
+  { icon: FolderInput, text: 'Range mes téléchargements' },
+  { icon: FileText, text: 'Range les PDF de mes téléchargements' },
+  { icon: ScanSearch, text: 'Analyse mes téléchargements' },
+  { icon: CalendarClock, text: 'Chaque vendredi à 18 h, range mes téléchargements' },
 ]
 const FILES_PREVIEW = 6
 
@@ -98,12 +99,18 @@ export function HomePage() {
   }
 
   const lastBatch = boot.activity.batches.find((batch) => batch.active > 0)
+  const folders = boot.config.watched_folders.length
+  const active = boot.dashboard.rules.active
+  const moved = boot.dashboard.files.active_moves
   const files = plan ? (showAll ? plan.files : plan.files.slice(0, FILES_PREVIEW)) : []
   const categories = Object.entries(plan?.details.categories || {})
 
   return (
     <div className="home">
-      <h1 className="home-title">Que veux-tu que je fasse ?</h1>
+      <div className="home-hero">
+        <img src={logo} alt="" />
+        <h1 className="home-title">Que veux-tu que je fasse ?</h1>
+      </div>
 
       <form
         className="ask"
@@ -131,8 +138,9 @@ export function HomePage() {
       {!plan && !done && (
         <div className="home-chips">
           {SUGGESTIONS.map((item) => (
-            <button key={item} type="button" className="chip" onClick={() => use(item)} disabled={busy !== null}>
-              {item}
+            <button key={item.text} type="button" className="suggestion" onClick={() => use(item.text)} disabled={busy !== null}>
+              <item.icon size={18} aria-hidden />
+              {item.text}
             </button>
           ))}
         </div>
@@ -254,6 +262,23 @@ export function HomePage() {
             {boot.confirmations.length === 1 ? 'Une automatisation attend ton accord.' : `${boot.confirmations.length} automatisations attendent ton accord.`}
           </span>
           <Button size="sm" onClick={openConfirmations}>Examiner</Button>
+        </div>
+      )}
+
+      {!plan && !done && (
+        <div className="home-stats">
+          <button type="button" onClick={() => navigate('settings')}>
+            <strong>{folders}</strong>
+            {folders > 1 ? 'dossiers surveillés' : 'dossier surveillé'}
+          </button>
+          <button type="button" onClick={() => navigate('automations')}>
+            <strong>{active}</strong>
+            {active > 1 ? 'automatisations actives' : 'automatisation active'}
+          </button>
+          <button type="button" onClick={() => navigate('activity')}>
+            <strong>{moved}</strong>
+            {moved > 1 ? 'fichiers rangés' : 'fichier rangé'}
+          </button>
         </div>
       )}
 

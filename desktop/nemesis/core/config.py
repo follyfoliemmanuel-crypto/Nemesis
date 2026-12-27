@@ -31,6 +31,8 @@ DEFAULT_CONFIG: Dict[str, Any] = {
     "ignored_extensions": [".tmp", ".crdownload", ".part", ".opdownload", ".download"],
     "ignored_prefixes": ["~$", "."],
     "autostart": False,
+    # "ask" : la question n'a pas encore été posée ; ensuite "on" ou "off".
+    "notifications": "ask",
     "ai": {
         "provider": "none",
         "model": "",

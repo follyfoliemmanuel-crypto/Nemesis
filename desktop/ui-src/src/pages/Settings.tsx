@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import {
+  BellRing,
   Download,
   FolderCog,
   FolderOpen,
@@ -53,6 +54,28 @@ export function SettingsPage() {
   ])
 
   const updatePermission = boot.permissions.find((item) => item.capability === 'updates.check')
+
+  const toggleNotifications = async (value: boolean) => {
+    setBusy('notifications')
+    try {
+      await call('set_notifications', value)
+      await refresh()
+    } catch (e) {
+      notify('error', errMessage(e))
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  const testNotification = async () => {
+    try {
+      const result = await call<{ ok: boolean }>('test_notification')
+      if (result.ok) notify('success', 'Notification envoyée. Regarde en bas à droite de l’écran.')
+      else notify('error', 'La notification n’a pas pu être envoyée.')
+    } catch (e) {
+      notify('error', errMessage(e))
+    }
+  }
 
   const openAdmin = async () => {
     setBusy('admin')
@@ -352,9 +375,15 @@ export function SettingsPage() {
               }
               icon={Download}
               action={
-                <Button size="sm" loading={busy === 'update'} disabled={!boot.services.update.enabled} onClick={() => void checkUpdate()}>
-                  Vérifier
-                </Button>
+                boot.services.update.update_available && boot.services.update.installable ? (
+                  <Button size="sm" variant="primary" onClick={() => window.dispatchEvent(new Event('nemesis:update'))}>
+                    Mettre à jour
+                  </Button>
+                ) : (
+                  <Button size="sm" loading={busy === 'update'} disabled={!boot.services.update.enabled} onClick={() => void checkUpdate()}>
+                    Vérifier
+                  </Button>
+                )
               }
             />
             <SwitchRow
@@ -364,6 +393,33 @@ export function SettingsPage() {
               disabled={busy === 'update-toggle' || (updatePermission?.ceiling != null && updatePermission.ceiling !== 'allowed')}
               onChange={(value) => void toggleUpdates(value)}
             />
+          </Card>
+
+          <Card>
+            <CardTitle
+              title="Notifications"
+              subtitle="Nouvelles versions, automatisations à valider et messages de tes règles."
+              icon={BellRing}
+              action={
+                boot.notifications.state === 'on' ? (
+                  <Button size="sm" onClick={() => void testNotification()}>Tester</Button>
+                ) : undefined
+              }
+            />
+            <SwitchRow
+              title="Autoriser les notifications Windows"
+              checked={boot.notifications.state === 'on'}
+              disabled={busy === 'notifications'}
+              onChange={(value) => void toggleNotifications(value)}
+            />
+            {boot.notifications.state === 'on' && boot.notifications.blocked_by_windows && (
+              <Alert tone="warning" title="Windows bloque les notifications">
+                Elles sont coupées pour tout le PC.{' '}
+                <button type="button" className="link" onClick={() => void call('open_windows_notifications')}>
+                  Ouvrir les paramètres Windows
+                </button>
+              </Alert>
+            )}
           </Card>
 
           <Card>

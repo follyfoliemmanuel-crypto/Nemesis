@@ -11,7 +11,9 @@ import httpx
 
 from nemesis.api import service as service_module
 from nemesis.api.user_bridge import UserBridge
+from nemesis.core import self_update
 from nemesis.runtime import CoreRuntime, UserRuntime
+from nemesis.updater_window import build_page
 
 REPO = "follyfoliemmanuel-crypto/Nemesis"
 SETUP = b"faux installateur"
@@ -40,6 +42,7 @@ class UpdateTests(unittest.TestCase):
         self.service = self.runtime.service
         self.notes = []
         self.service.desktop_notifier = lambda title, message: self.notes.append(title)
+        self.service.config["notifications"] = "on"
         self.checksum = hashlib.sha256(SETUP).hexdigest()
 
         def answer(request: httpx.Request) -> httpx.Response:
@@ -51,7 +54,8 @@ class UpdateTests(unittest.TestCase):
         self._patch(mock.patch.object(service_module.httpx, "Client", lambda **kw: real(transport=httpx.MockTransport(answer))))
         self._patch(mock.patch.object(self.service.network, "status", return_value={"online": True}))
         self.fetch = self._patch(mock.patch.object(service_module.updates_module, "fetch_latest_release", return_value=release()))
-        self.launch = self._patch(mock.patch.object(service_module.os, "startfile", create=True))
+        self.launch = self._patch(mock.patch.object(service_module.self_update, "start_helper"))
+        self._patch(mock.patch.object(service_module.sys, "frozen", True, create=True))
         self._patch(mock.patch.object(service_module.sys, "platform", "win32"))
 
     def _patch(self, patcher):
@@ -66,6 +70,25 @@ class UpdateTests(unittest.TestCase):
         update = UserBridge(self.service, self.core).get_bootstrap()["services"]["update"]
         self.assertTrue(update["update_available"] and update["installable"])
         self.assertEqual("99.0.0", update["latest_version"])
+
+    def test_nothing_is_sent_before_the_user_agrees(self) -> None:
+        self.service.config["notifications"] = "ask"
+        self.assertTrue(self.service.auto_check_update())
+        self.assertFalse(self.service.notify_user("Titre", "Message"))
+        self.assertEqual([], self.notes)
+        bridge = UserBridge(self.service, self.core)
+        self.assertEqual("on", bridge.set_notifications(True)["state"])
+        self.assertEqual(["Notifications activées"], self.notes)
+        self.assertTrue(self.service.auto_check_update())
+        self.assertEqual("NEMESIS 99.0.0 est disponible", self.notes[-1])
+        self.assertEqual("off", bridge.set_notifications(False)["state"])
+        self.assertEqual("off", bridge.get_bootstrap()["notifications"]["state"])
+        self.assertFalse(bridge.test_notification()["ok"])
+
+    def test_rule_notification_reaches_windows_without_flood(self) -> None:
+        for number in range(3):
+            self.service.executor.execute(f"k{number}", f"t{number}", "notify", {"message": "Bonjour"})
+        self.assertEqual(["NEMESIS"], self.notes)
 
     def test_same_version_is_silent(self) -> None:
         self.fetch.return_value = release(tag=f"v{service_module.__version__}")
@@ -92,9 +115,10 @@ class UpdateTests(unittest.TestCase):
         with mock.patch.object(service_module.threading, "Timer") as timer:
             self.service.quit_callback = lambda: None
             self.service.install_update()
-        path = Path(self.launch.call_args.args[0])
+        _folder, path, sha256, version = self.launch.call_args.args
         self.assertEqual(SETUP, path.read_bytes())
-        self.assertIn("/RELAUNCH=1", self.launch.call_args.args[2])
+        self.assertEqual((self.checksum, "99.0.0"), (sha256, version))
+        self.assertEqual("restart", self.service.update_progress()["phase"])
         timer.return_value.start.assert_called_once()
 
     def test_wrong_checksum_or_address_never_launches(self) -> None:
@@ -108,6 +132,56 @@ class UpdateTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.service.install_update()
         self.launch.assert_not_called()
+
+
+class SelfUpdateTests(unittest.TestCase):
+    def setUp(self) -> None:
+        tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        self.setup_file = self.root / NAME
+        self.setup_file.write_bytes(SETUP)
+        self.job = {"setup": str(self.setup_file), "sha256": hashlib.sha256(SETUP).hexdigest(), "pid": 0,
+                    "version": "99.0.0", "executable": str(self.root / "NEMESIS.exe")}
+        self.steps = []
+        patcher = mock.patch.object(self_update, "wait_for_exit", return_value=True)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def _apply(self, code: int):
+        process = mock.Mock(returncode=code)
+        process.poll.side_effect = [None, code]
+        with mock.patch.object(self_update.subprocess, "Popen", return_value=process) as popen:
+            self_update.apply(self.job, self.root, lambda text, percent: self.steps.append((text, percent)))
+        return popen
+
+    def test_silent_install_reports_until_restart(self) -> None:
+        command = self._apply(0).call_args.args[0]
+        self.assertIn("/VERYSILENT", command)
+        self.assertEqual(("Redémarrage de NEMESIS…", 100), self.steps[-1])
+
+    def test_refused_install_is_reported(self) -> None:
+        with self.assertRaises(self_update.UpdateFailed):
+            self._apply(1)
+
+    def test_modified_file_is_never_run(self) -> None:
+        self.setup_file.write_bytes(b"autre")
+        with mock.patch.object(self_update.subprocess, "Popen") as popen, self.assertRaises(self_update.UpdateFailed):
+            self_update.apply(self.job, self.root, lambda *_: None)
+        popen.assert_not_called()
+
+    def test_progress_page_stays_under_webview_limit(self) -> None:
+        page = build_page("99.0.0<script>", Path(__file__).resolve().parents[1] / "assets" / "logo.png")
+        self.assertLess(len(page), 1_000_000)
+        self.assertIn("version 99.0.0<", page)
+        self.assertNotIn("src=\"data:image/png;base64,\"", page)
+
+    def test_clean_up_keeps_other_files(self) -> None:
+        (self.root / self_update.HELPER_DIR).mkdir()
+        other = self.root / "notes.txt"
+        other.write_text("garder", encoding="utf-8")
+        self_update.clean_up(self.root)
+        self.assertEqual([other], list(self.root.iterdir()))
 
 
 class OpenAdminTests(unittest.TestCase):

@@ -53,7 +53,7 @@ Get-FileHash -Algorithm SHA256 .\nemesis-setup-1.0.0.exe
 | Tri, surveillance, règles, rapports | ✔ | ✔ |
 | IA | Désactivée, ou Ollama local | Fournisseur distant sur consentement |
 | Données | Uniquement sur votre PC | Synchronisation des journaux/tâches autorisées |
-| Mises à jour | Aucune recherche hors ligne | Vérification GitHub optionnelle |
+| Mises à jour | Aucune recherche hors ligne | Téléchargement, installation et redémarrage dans NEMESIS |
 
 Le statut **Local uniquement / Local + connecté** et l'état **En ligne / Hors ligne** sont affichés en permanence dans l'interface. Une coupure Internet ne bloque jamais le mode local ; le connecteur reprend automatiquement quand les conditions sont réunies (option activée, permission réseau accordée, connexion détectée).
 

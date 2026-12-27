@@ -7,15 +7,21 @@
 ; %LOCALAPPDATA%\NEMESIS et ne sont jamais supprimées par la désinstallation.
 
 #ifndef MyAppVersion
-  #define MyAppVersion "1.2.1"
+  #define MyAppVersion "1.3.0"
 #endif
-#define MyAppName "NEMESIS"
+; Nom et identifiant modifiables pour essayer l'installateur sans toucher à la vraie application.
+#ifndef MyAppName
+  #define MyAppName "NEMESIS"
+#endif
+#ifndef MyAppId
+  #define MyAppId "{B6D4E3B5-2C6A-4A6F-9F0B-6E8D5A2F7C31}"
+#endif
 #define MyAppPublisher "Projet NEMESIS (open source AGPL-3.0)"
 #define MyAppExeName "NEMESIS.exe"
 #define MyAppURL "https://www.gnu.org/licenses/agpl-3.0.html"
 
 [Setup]
-AppId={{B6D4E3B5-2C6A-4A6F-9F0B-6E8D5A2F7C31}
+AppId={{#MyAppId}
 AppName={#MyAppName}
 AppVersion={#MyAppVersion}
 AppVerName={#MyAppName} {#MyAppVersion}
@@ -90,7 +96,7 @@ Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: 
 
 [Run]
 Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchApp}"; Flags: nowait postinstall skipifsilent
-; Mise à jour lancée depuis NEMESIS : installation silencieuse puis réouverture de l'application.
+; Mise à jour lancée par NEMESIS 1.2.x. Depuis la 1.3.0, la fenêtre de mise à jour rouvre l'application.
 Filename: "{app}\{#MyAppExeName}"; Flags: nowait runasoriginaluser; Check: RelaunchRequested
 
 [Code]

@@ -7,6 +7,7 @@ import sys
 from typing import Any, Dict, List, Optional
 
 from nemesis.ai.providers import AIError
+from nemesis.core import notifications as notifications_module
 from nemesis.core.paths import DEFAULT_PROFILE_ID
 
 # Clés de configuration personnelle exposées à NEMESIS USER (jamais de fournisseur/clé/URL).
@@ -169,6 +170,7 @@ class UserBridge:
                 "update_available": bool(latest.get("update_available", False)),
                 "latest_version": str(latest.get("latest_version") or "").lstrip("vV") or None,
                 "installable": bool(latest.get("installer")),
+                "updated_from": update.get("updated_from"),
             },
             "app": {"name": app.get("name"), "version": app.get("version")},
         }
@@ -403,6 +405,16 @@ class UserBridge:
             timezone_name if isinstance(timezone_name, str) and timezone_name else None,
         )
 
+    def set_notifications(self, enabled: bool) -> Dict[str, Any]:
+        return self._service.set_notifications(enabled is True)
+
+    def test_notification(self) -> Dict[str, Any]:
+        return self._service.test_notification()
+
+    def open_windows_notifications(self) -> Dict[str, Any]:
+        notifications_module.open_windows_settings()
+        return {"ok": True}
+
     def open_admin(self) -> Dict[str, Any]:
         """Ouvre l'espace admin dans sa propre fenêtre et son propre processus.
 
@@ -425,6 +437,9 @@ class UserBridge:
             "update_available": bool(info.get("update_available", False)),
             "latest_version": str(info.get("latest_version") or "").lstrip("vV") or None,
         }
+
+    def update_progress(self) -> Dict[str, Any]:
+        return self._service.update_progress()
 
     def install_app_update(self) -> Dict[str, Any]:
         return self._service.install_update()

@@ -44,7 +44,15 @@ export function AssistantPage() {
       .filter((m) => m.role === 'user' || m.role === 'assistant')
       .map((m) => ({ role: m.role as 'user' | 'assistant', content: m.content, created_at: m.created_at }))
   )
-  const [input, setInput] = useState('')
+  const [input, setInput] = useState(() => {
+    try {
+      const draft = window.sessionStorage.getItem('nemesis:draft') || ''
+      window.sessionStorage.removeItem('nemesis:draft')
+      return draft
+    } catch {
+      return ''
+    }
+  })
   const [sending, setSending] = useState(false)
   const [consent, setConsent] = useState(false)
   const [error, setError] = useState<string | null>(null)

@@ -21,7 +21,7 @@ DEFAULT_CONFIG: Dict[str, Any] = {
     "version": 1,
     "assistant_name": "NEMESIS",
     "onboarding_completed": False,
-    "theme": "dark",
+    "theme": "light",
     "watched_folders": ["~/Downloads"],
     "categories": deepcopy(DEFAULT_CATEGORIES),
     "clean_names": True,

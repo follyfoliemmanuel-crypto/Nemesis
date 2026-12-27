@@ -381,6 +381,25 @@ class UserBridge:
             raise ValueError("Confirmation invalide.")
         return self._service.resolve_confirmation(conf_id, approve is True)
 
+    # ------------------------------------------------------------------ assistant (demande → plan → accord)
+    def assistant_prepare(
+        self, text: str, folder: Optional[str] = None, timezone_name: Optional[str] = None
+    ) -> Dict[str, Any]:
+        if not isinstance(text, str) or not text.strip():
+            raise ValueError("Écris ta demande.")
+        if len(text) > 500:
+            raise ValueError("Demande trop longue (500 caractères maximum).")
+        return self._service.assistant_prepare(
+            text.strip(),
+            folder if isinstance(folder, str) and folder else None,
+            timezone_name if isinstance(timezone_name, str) and timezone_name else None,
+        )
+
+    def assistant_run(self, plan_id: str) -> Dict[str, Any]:
+        if not isinstance(plan_id, str) or not plan_id:
+            raise ValueError("Plan invalide.")
+        return self._service.assistant_run(plan_id)
+
     # ------------------------------------------------------------------ fichiers
     def scan_folder(self, folder: Optional[str] = None) -> Dict[str, Any]:
         return self._service.scan_folder(folder if isinstance(folder, str) else None)

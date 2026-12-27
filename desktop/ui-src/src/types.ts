@@ -1,7 +1,8 @@
 export type ThemeMode = 'dark' | 'light'
 export type PermissionMode = 'allowed' | 'confirm' | 'denied'
 export type PageId =
-  | 'dashboard'
+  | 'home'
+  | 'overview'
   | 'assistant'
   | 'files'
   | 'automations'
@@ -12,8 +13,6 @@ export type PageId =
   | 'ai'
   | 'settings'
   | 'services'
-  | 'updates'
-  | 'updates-admin'
 
 /** Informations d'application exposées à NEMESIS USER (assainies par le pont). */
 export interface AppInfo {
@@ -105,6 +104,9 @@ export interface PermissionRow {
   description: string
   default: PermissionMode
   implemented: boolean
+  /** Limite fixée par l'administrateur, ou null s'il n'en a pas fixé. */
+  ceiling: PermissionMode | null
+  effective_mode: PermissionMode
 }
 
 export interface PermissionEvent {
@@ -231,6 +233,27 @@ export interface Bootstrap {
   ai: AiStatus
   services: UserServicesStatus
   activity: ActivityPayload
+}
+
+export interface AssistantPlan {
+  status: 'ready' | 'info' | 'needs_folder' | 'needs_choice' | 'blocked' | 'unsupported' | 'unknown'
+  title: string
+  message: string
+  plan_id: string | null
+  kind: 'sort' | 'undo' | 'rule' | 'scan' | null
+  steps: string[]
+  files: Array<{ name: string; destination: string; duplicate: boolean }>
+  total: number
+  folder: string | null
+  folders: string[]
+  details: { categories?: Record<string, number>; errors?: string[] }
+}
+
+export interface AssistantRun {
+  ok: boolean
+  kind: 'sort' | 'undo' | 'rule'
+  message: string
+  undoable: boolean
 }
 
 export interface TaskEnvelope {

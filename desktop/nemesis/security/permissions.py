@@ -132,16 +132,24 @@ class PermissionManager:
         out: List[Dict[str, Any]] = []
         for cap, meta in CAPABILITIES.items():
             row = self._row(cap)
+            ceiling = "denied" if cap in LOCKED_CAPABILITIES else self._ceiling(cap)
+            local = row["mode"] if row["mode"] in MODES else "denied"
             row.update(
                 {
                     "label": meta["label"],
                     "description": meta["description"],
                     "default": meta["default"],
                     "implemented": cap not in ("files.delete", "programs.execute"),
+                    "ceiling": ceiling,
+                    "effective_mode": max((local, ceiling or local), key=_MODE_RANK.__getitem__),
                 }
             )
             out.append(row)
         return out
+
+    @staticmethod
+    def label(capability: str) -> str:
+        return CAPABILITIES.get(capability, {}).get("label", capability)
 
     def get(self, capability: str) -> Dict[str, Any]:
         return self._row(capability)

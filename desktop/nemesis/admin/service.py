@@ -282,7 +282,18 @@ class AdminService:
                     "locked": cap in LOCKED_CAPABILITIES,
                 }
             )
-        return {"profile_id": clean, "permissions": out, "ceilings": dict(ceilings)}
+        folders: List[str] = []
+        try:
+            raw = json.loads((base / "config.json").read_text(encoding="utf-8")).get("watched_folders")
+            folders = [str(item) for item in raw] if isinstance(raw, list) else []
+        except (OSError, ValueError, AttributeError):
+            folders = []
+        return {
+            "profile_id": clean,
+            "permissions": out,
+            "ceilings": dict(ceilings),
+            "watched_folders": folders,
+        }
 
     def list_profile_permissions(self, token: str, profile_id: str) -> Dict[str, Any]:
         self.require(token, "admin.roles")

@@ -71,6 +71,7 @@ class TaskExecutor:
         payload: Optional[Dict[str, Any]] = None,
         *,
         auto_approved: bool = False,
+        user_confirmed: bool = False,
     ) -> Dict[str, Any]:
         payload = dict(payload or {})
         rule_id = payload.pop("_rule_id", None)
@@ -127,7 +128,9 @@ class TaskExecutor:
             self.db.add_log("WARNING", "permission_denied", result["error"], {"task_id": task_id, "action": action})
             return {"task_id": task_id, "status": "rejected", "result": result}
 
-        if decision == "confirm" and not auto_approved:
+        # `auto_approved` (règle automatique) ne lève que la confirmation demandée par l'utilisateur ;
+        # une confirmation exigée par l'administrateur attend toujours un accord explicite.
+        if decision == "confirm" and not user_confirmed:
             confirmation = self._request_task_confirmation(
                 idempotency_key, task_id, action, normalized, rule_id
             )
@@ -198,6 +201,11 @@ class TaskExecutor:
             normalized["folder"] = str(target)
             if action == "sort_downloads":
                 normalized["dry_run"] = bool(payload.get("dry_run", self.config.get("dry_run_default", True)))
+                only_files = payload.get("only_files")
+                if only_files is not None:
+                    if not isinstance(only_files, list) or any(not isinstance(n, str) for n in only_files):
+                        return normalized, "Sélection de fichiers invalide."
+                    normalized["only_files"] = list(only_files)
             return normalized, None
 
         if action in ("process_pdf", "process_excel"):
@@ -376,6 +384,7 @@ class TaskExecutor:
             str(payload["action"]),
             inner,
             auto_approved=True,
+            user_confirmed=True,
         )
 
     def _dispatch(
@@ -426,6 +435,7 @@ class TaskExecutor:
                 detect_duplicates=bool(
                     payload.get("detect_duplicates", self.config.get("detect_duplicates", True))
                 ),
+                only_files=payload.get("only_files"),
             )
             return result, ("completed" if "error" not in result else "failed")
 

@@ -200,6 +200,8 @@ class BridgeSeparationTests(BridgeTestCase):
             "set_permission",
             "list_confirmations",
             "resolve_confirmation",
+            "assistant_prepare",
+            "assistant_run",
             "scan_folder",
             "sort_folder",
             "undo_last_batch",

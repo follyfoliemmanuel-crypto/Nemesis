@@ -1,0 +1,201 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>NEMESIS — trois approches de refonte</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;font:15px/1.5 "Segoe UI Variable Text","Segoe UI",system-ui,sans-serif;background:#d9dde6;color:#151a2b}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid #6d4aff;outline-offset:2px}
+.bar{display:flex;flex-wrap:wrap;gap:10px 22px;align-items:center;padding:14px 22px;background:#fff}
+.bar strong{font-size:16px}
+.seg{display:flex;flex-wrap:wrap;gap:4px;background:#eceff5;padding:4px;border-radius:9px}
+.seg button{border:0;background:none;padding:7px 13px;border-radius:6px}
+.seg button[aria-pressed=true]{background:#151a2b;color:#fff}
+.note{margin:0;padding:12px 22px;max-width:1000px}
+.stage{padding:0 22px 30px}
+.win{display:none;max-width:1240px;min-height:690px;margin:auto;border-radius:12px;overflow:hidden;box-shadow:0 18px 50px #2a315033}
+.win.on{display:flex}
+h1,h2,h3,p{margin:0}
+.grow{flex:1;min-width:0}
+.row{display:flex;align-items:center;gap:12px}
+.pill{border-radius:99px;padding:3px 11px;font-size:13px;white-space:nowrap}
+
+/* ---- A client : la demande au centre ---- */
+.ac{background:#f5f6fa;flex-direction:column}
+.ac header{display:flex;align-items:center;gap:26px;padding:16px 28px;background:#fff;flex-wrap:wrap}
+.ac nav{display:flex;gap:4px;flex-wrap:wrap}
+.ac nav a{padding:7px 13px;border-radius:7px;color:#535c74}
+.ac nav a.on{background:#ece8ff;color:#4a2bd0;font-weight:600}
+.logo{font-weight:750;font-size:18px;letter-spacing:.02em}
+.ac main{width:100%;max-width:860px;margin:0 auto;padding:46px 24px;display:grid;gap:28px}
+.ac h1{font-size:34px;line-height:1.15;font-weight:650;letter-spacing:-.02em}
+.ask{display:flex;gap:8px;background:#fff;border:2px solid #6d4aff;border-radius:14px;padding:8px}
+.ask input{flex:1;min-width:0;border:0;padding:10px 12px;font-size:17px;background:none}
+.go{background:#5b36f0;color:#fff;border:0;border-radius:9px;padding:10px 20px;font-weight:600}
+.sugg{display:flex;gap:8px;flex-wrap:wrap}
+.sugg button{border:1px solid #cdd3e1;background:#fff;border-radius:99px;padding:6px 14px}
+.plan{background:#fff;border-radius:14px;padding:22px}
+.plan li{padding:9px 0;border-bottom:1px solid #edf0f6}
+.plan ol{margin:12px 0 18px;padding-left:22px}
+.quiet{background:#fff;border:1px solid #cdd3e1;border-radius:9px;padding:10px 16px}
+.mut{color:#5d667e}
+.ok{background:#dcf5e6;color:#0c6035}
+.wa{background:#ffecc9;color:#7a4600}
+.no{background:#ffe0e4;color:#96152d}
+
+/* ---- A admin : salle technique, ambre ---- */
+.aa{background:#16181d;color:#e9e7e1}
+.aa aside{width:216px;padding:20px 12px;background:#101216;flex-shrink:0}
+.aa aside a{display:block;padding:8px 12px;border-radius:6px;color:#aeb0b6}
+.aa aside a.on{background:#f0a92e;color:#1d1400;font-weight:650}
+.aa aside h3{font-size:13px;color:#8d9098;margin:20px 12px 5px;font-weight:500}
+.aa main{padding:26px 30px;flex:1;min-width:0;overflow-x:auto}
+.aa h2{font-size:23px;font-weight:620}
+.aa table{width:100%;border-collapse:collapse;margin-top:20px}
+.aa th{font-weight:500;color:#9da0a8;text-align:left}
+.aa th,.aa td{padding:12px 10px;border-bottom:1px solid #2b2e36}
+.aa .k{font-family:"Cascadia Code",Consolas,monospace;font-size:13px;color:#a5a8b0}
+.aa .act{background:#282b33;border:0;border-radius:6px;padding:6px 12px}
+.lock{background:#f0a92e;color:#1d1400;border:0;border-radius:7px;padding:8px 15px;font-weight:600}
+.aa .ok{background:#17402b;color:#9ae8bd}.aa .wa{background:#4b3510;color:#ffd68c}.aa .no{background:#4c1c26;color:#ffb3c0}
+
+/* ---- B : poste de pilotage ---- */
+.b{background:#070a16;color:#f2f5ff}
+.b aside{width:206px;background:#0a0f21;padding:20px 12px;flex-shrink:0}
+.b aside a{display:block;padding:9px 12px;border-radius:8px;color:#a5b0ca}
+.b aside a.on{background:#251f52;color:#fff}
+.b main{flex:1;min-width:0;padding:24px;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:14px;align-content:start}
+.b .c{background:#10172f;border-radius:14px;padding:18px;grid-column:span 2}
+.b .w3{grid-column:span 3}.b .w4{grid-column:span 4}.b .w6{grid-column:span 6}
+.b .n{font-size:32px;font-weight:650;line-height:1.2}
+.b .mut{color:#a0abc6}
+.bars{display:flex;align-items:flex-end;gap:9px;height:130px;margin-top:14px}
+.bars i{flex:1;background:#7a5cff;border-radius:4px 4px 0 0}
+.b.adm aside a.on{background:#4a3410}.b.adm .bars i{background:#f0a92e}
+.b .ln{display:flex;justify-content:space-between;gap:12px;padding:9px 0;border-bottom:1px solid #1f294a}
+
+/* ---- C : compagnon ---- */
+.cc{background:linear-gradient(160deg,#40537a,#8a7ea9);align-items:flex-end;justify-content:flex-end;padding:26px}
+.panel{width:390px;max-width:100%;background:#fbfbfd;border-radius:16px;overflow:hidden;box-shadow:0 20px 60px #0006}
+.panel>div{padding:15px 18px;border-bottom:1px solid #e8ebf2}
+.panel .ask{border-width:1.5px}
+.ca{background:#eef0f4;flex-direction:column}
+.ca header{padding:20px 30px;background:#1e222c;color:#fff;display:flex;gap:20px;align-items:center;flex-wrap:wrap}
+.ca main{max-width:820px;width:100%;margin:0 auto;padding:30px 24px;display:grid;gap:10px}
+details{background:#fff;border-radius:10px;padding:15px 20px}
+summary{font-weight:600;cursor:pointer}
+details label{display:flex;justify-content:space-between;gap:14px;padding:10px 0;border-top:1px solid #edf0f5;margin-top:8px}
+@media(max-width:760px){.aa,.b{flex-direction:column}.aa aside,.b aside{width:100%}.b main>*{grid-column:span 6!important}.stage{padding:0 8px 20px}.ac h1{font-size:27px}}
+</style>
+</head>
+<body>
+<div class="bar">
+  <strong>Refonte NEMESIS</strong>
+  <div class="seg" id="ap" role="group" aria-label="Approche">
+    <button data-v="a">A. La demande au centre</button><button data-v="b">B. Poste de pilotage</button><button data-v="c">C. Compagnon</button>
+  </div>
+  <div class="seg" id="wh" role="group" aria-label="Page">
+    <button data-v="client">Page client</button><button data-v="admin">Page admin</button>
+  </div>
+</div>
+<p class="note" id="note"></p>
+
+<div class="stage">
+<section class="win ac" id="a-client">
+  <header><span class="logo">NEMESIS</span>
+    <nav class="grow"><a class="on">Accueil</a><a>Fichiers</a><a>Automatisations</a><a>Autorisations</a><a>Historique</a></nav>
+    <span class="pill ok">Hors ligne, tout fonctionne</span></header>
+  <main>
+    <h1>Que veux-tu que je fasse&nbsp;?</h1>
+    <div>
+      <div class="ask"><input aria-label="Demande" value="Range mes téléchargements par type"><button class="go">Préparer</button></div>
+      <div class="sugg" style="margin-top:12px"><button>Trouver les doublons</button><button>Résumer un PDF</button><button>Ranger chaque vendredi</button></div>
+    </div>
+    <div class="plan">
+      <div class="row"><h2 class="grow" style="font-size:19px">Voici ce que je vais faire</h2><span class="pill wa">Attend ton accord</span></div>
+      <ol><li>Lire le dossier Téléchargements (128 fichiers)</li><li>Déplacer 74 fichiers vers 5 dossiers</li><li>Mettre 6 doublons de côté, sans rien supprimer</li></ol>
+      <div class="row" style="flex-wrap:wrap"><button class="go">Lancer</button><button class="quiet">Voir les fichiers</button><button class="quiet">Toujours autoriser ici</button></div>
+    </div>
+    <p class="mut">Dernière action : 12 images rangées ce matin. <a href="#" onclick="return false">Annuler</a></p>
+  </main>
+</section>
+
+<section class="win aa" id="a-admin">
+  <aside><div class="logo" style="padding:0 12px 6px">NEMESIS Admin</div>
+    <a>Vue d'ensemble</a>
+    <h3>Configuration</h3><a>IA et clés API</a><a>Connexions</a><a>Mises à jour</a>
+    <h3>Contrôle</h3><a class="on">Autorisations</a><a>Dossiers</a><a>Journal</a>
+    <h3>Système</h3><a>Base de données</a><a>Modules</a></aside>
+  <main>
+    <div class="row" style="flex-wrap:wrap"><div class="grow"><h2>Autorisations</h2><p style="color:#a5a8b0">La limite fixe le maximum. Le choix de l'utilisateur s'applique à l'intérieur.</p></div><button class="lock">Verrouiller</button></div>
+    <table><thead><tr><th>Capacité</th><th>Choix de l'utilisateur</th><th>Limite admin</th><th>Appliqué</th><th></th></tr></thead><tbody>
+      <tr><td>Lire les dossiers<div class="k">files.read</div></td><td>Autorisé</td><td>Aucune</td><td><span class="pill ok">Autorisé</span></td><td><button class="act">Modifier</button></td></tr>
+      <tr><td>Déplacer des fichiers<div class="k">files.move</div></td><td>Autorisé</td><td>Confirmer</td><td><span class="pill wa">Confirmer</span></td><td><button class="act">Modifier</button></td></tr>
+      <tr><td>Envoyer un e-mail<div class="k">mail.send</div></td><td>Confirmer</td><td>Confirmer</td><td><span class="pill wa">Confirmer</span></td><td><button class="act">Modifier</button></td></tr>
+      <tr><td>Ouvrir une application<div class="k">apps.launch</div></td><td>Confirmer</td><td>Aucune</td><td><span class="pill wa">Confirmer</span></td><td><button class="act">Modifier</button></td></tr>
+      <tr><td>Supprimer définitivement<div class="k">files.delete</div></td><td>Refusé</td><td>Refusé</td><td><span class="pill no">Refusé</span></td><td><button class="act">Modifier</button></td></tr>
+    </tbody></table>
+  </main>
+</section>
+
+<section class="win b" id="b-client">
+  <aside><div class="logo" style="padding:0 12px 16px">NEMESIS</div><a class="on">Tableau de bord</a><a>Assistant</a><a>Fichiers</a><a>Automatisations</a><a>Autorisations</a><a>Historique</a></aside>
+  <main>
+    <div class="c w6 row"><div class="grow"><h2>2 actions attendent ton accord</h2><p class="mut">Déplacer 74 fichiers, renommer 3 documents</p></div><button class="go">Examiner</button></div>
+    <div class="c"><p class="mut">Fichiers rangés cette semaine</p><div class="n">214</div></div>
+    <div class="c"><p class="mut">Automatisations actives</p><div class="n">4</div></div>
+    <div class="c"><p class="mut">Dossiers surveillés</p><div class="n">3</div></div>
+    <div class="c w4"><h3>Activité</h3><div class="bars"><i style="height:30%"></i><i style="height:52%"></i><i style="height:41%"></i><i style="height:88%"></i><i style="height:60%"></i><i style="height:22%"></i><i style="height:72%"></i></div></div>
+    <div class="c"><h3>Raccourcis</h3><div class="ln">Analyser</div><div class="ln">Ranger</div><div class="ln">Annuler le dernier lot</div></div>
+  </main>
+</section>
+
+<section class="win b adm" id="b-admin">
+  <aside><div class="logo" style="padding:0 12px 16px">Admin</div><a class="on">Santé</a><a>IA et clés API</a><a>Autorisations</a><a>Connexions</a><a>Journal</a><a>Base de données</a></aside>
+  <main>
+    <div class="c"><p class="mut">Requêtes IA aujourd'hui</p><div class="n">37 / 200</div></div>
+    <div class="c"><p class="mut">Erreurs</p><div class="n">0</div></div>
+    <div class="c"><p class="mut">Version</p><div class="n">1.1.0</div></div>
+    <div class="c w3"><h3>Usage de l'IA</h3><div class="bars"><i style="height:20%"></i><i style="height:35%"></i><i style="height:64%"></i><i style="height:48%"></i><i style="height:80%"></i></div></div>
+    <div class="c w3"><h3>Services</h3><div class="ln">Ollama local <span class="pill ok">Prêt</span></div><div class="ln">Gemini <span class="pill ok">Clé enregistrée</span></div><div class="ln">Hub Cloudflare <span class="pill wa">Désactivé</span></div></div>
+    <div class="c w6"><h3>Dernières actions admin</h3><div class="ln">Limite « Déplacer » changée <span class="mut">14:02</span></div><div class="ln">Clé Gemini remplacée <span class="mut">13:47</span></div></div>
+  </main>
+</section>
+
+<section class="win cc" id="c-client">
+  <div class="panel">
+    <div class="row"><span class="logo grow">NEMESIS</span><span class="pill ok">Hors ligne</span></div>
+    <div><strong>Ranger 74 fichiers ?</strong><p class="mut" style="margin:4px 0 12px">Téléchargements, vers 5 dossiers. Annulable.</p><div class="row"><button class="go">Oui</button><button class="quiet">Détails</button><button class="quiet">Non</button></div></div>
+    <div class="row"><span class="grow">Rangement du vendredi</span><span class="mut">dans 2 jours</span></div>
+    <div class="row"><span class="grow">12 images rangées</span><a href="#" onclick="return false">Annuler</a></div>
+    <div><div class="ask"><input aria-label="Demande" placeholder="Demande-moi quelque chose"><button class="go">OK</button></div></div>
+  </div>
+</section>
+
+<section class="win ca" id="c-admin">
+  <header><span class="logo grow">Réglages de l'administrateur</span><button class="lock">Verrouiller</button></header>
+  <main>
+    <details open><summary>IA et clés API</summary><label>Fournisseur par défaut <b>Ollama local</b></label><label>Clé Gemini <b>Enregistrée, jamais affichée</b></label><label>Limite par jour <b>200 requêtes</b></label></details>
+    <details><summary>Autorisations maximales</summary><label>Déplacer des fichiers <b>Confirmer</b></label></details>
+    <details><summary>Connexions</summary><label>Gmail <b>Non connecté</b></label></details>
+    <details><summary>Mises à jour</summary><label>Source <b>GitHub Releases</b></label></details>
+    <details><summary>Journal et base de données</summary><label>Dernière sauvegarde <b>Aujourd'hui</b></label></details>
+  </main>
+</section>
+</div>
+<script>
+const N={a:"A (recommandée) : l'utilisateur écrit ce qu'il veut, NEMESIS montre le plan, puis agit après accord. 5 rubriques au lieu de 13. L'admin a sa propre couleur ambre : impossible de confondre les deux fenêtres.",
+b:"B : on garde l'esprit du tableau de bord actuel, allégé. C'est le changement le plus sûr, mais l'utilisateur doit chercher où cliquer.",
+c:"C : un petit panneau près de l'horloge Windows, toujours disponible. Très léger, mais trop étroit pour gérer des règles ou des centaines de fichiers."};
+let s={ap:"a",wh:"client"};
+function draw(){for(const k of["ap","wh"])document.querySelectorAll("#"+k+" button").forEach(b=>b.setAttribute("aria-pressed",b.dataset.v===s[k]));
+document.querySelectorAll(".win").forEach(w=>w.classList.toggle("on",w.id===s.ap+"-"+s.wh));note.textContent=N[s.ap]+" Données d'exemple."}
+for(const k of["ap","wh"])document.getElementById(k).onclick=e=>{if(e.target.dataset.v){s[k]=e.target.dataset.v;draw()}};
+const note=document.getElementById("note");draw();
+</script>
+</body>
+</html>

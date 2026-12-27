@@ -19,6 +19,8 @@ import { formatDateTime, relativeTime } from '../lib/format'
 import type { Confirmation, PermissionMode, PermissionRow } from '../types'
 import { Alert, Badge, Button, Card, CardTitle, EmptyState, IconButton } from '../components/ui'
 
+const MODE_ORDER: PermissionMode[] = ['allowed', 'confirm', 'denied']
+
 const MODE_LABELS: Record<PermissionMode, string> = {
   allowed: 'Autorisé',
   confirm: 'Confirmer',
@@ -47,9 +49,9 @@ export function PermissionsPage() {
   const pending = boot.confirmations
   const events = boot.activity.permission_events
   const counts = {
-    allowed: permissions.filter((p) => p.mode === 'allowed').length,
-    confirm: permissions.filter((p) => p.mode === 'confirm').length,
-    denied: permissions.filter((p) => p.mode === 'denied').length,
+    allowed: permissions.filter((p) => p.effective_mode === 'allowed').length,
+    confirm: permissions.filter((p) => p.effective_mode === 'confirm').length,
+    denied: permissions.filter((p) => p.effective_mode === 'denied').length,
   }
   const fileCaps = permissions.filter((p) => p.capability.startsWith('files.'))
   const systemCaps = permissions.filter((p) => !p.capability.startsWith('files.'))
@@ -126,8 +128,8 @@ export function PermissionsPage() {
             <span
               className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl"
               style={{
-                background: perm.mode === 'denied' ? 'var(--danger-soft)' : perm.mode === 'confirm' ? 'var(--warning-soft)' : 'var(--success-soft)',
-                color: perm.mode === 'denied' ? 'var(--danger)' : perm.mode === 'confirm' ? 'var(--warning)' : 'var(--success)',
+                background: perm.effective_mode === 'denied' ? 'var(--danger-soft)' : perm.effective_mode === 'confirm' ? 'var(--warning-soft)' : 'var(--success-soft)',
+                color: perm.effective_mode === 'denied' ? 'var(--danger)' : perm.effective_mode === 'confirm' ? 'var(--warning)' : 'var(--success)',
               }}
             >
               <Icon size={17} />
@@ -137,6 +139,11 @@ export function PermissionsPage() {
                 <span className="text-[13.5px] font-semibold" style={{ color: 'var(--text-primary)' }}>{perm.label}</span>
                 <span className="font-mono-code text-[10.5px]" style={{ color: 'var(--text-muted)' }}>{perm.capability}</span>
                 {locked && <Badge tone="danger" icon={Lock}>Verrouillé en v1</Badge>}
+                {perm.ceiling && !locked && (
+                  <Badge tone="warning" icon={Lock}>
+                    Limité par l'administrateur : {MODE_LABELS[perm.ceiling].toLowerCase()}
+                  </Badge>
+                )}
                 {perm.mode !== perm.default && !locked && <Badge tone="violet">Modifié</Badge>}
               </div>
               <p className="text-[12px] mt-1 leading-relaxed" style={{ color: 'var(--text-secondary)' }}>{perm.description}</p>
@@ -180,15 +187,22 @@ export function PermissionsPage() {
           </div>
           <div className="flex items-center gap-1 p-1 rounded-xl shrink-0 self-start" style={{ background: 'var(--bg-surface)', border: '1px solid var(--border-subtle)' }}>
             {(['allowed', 'confirm', 'denied'] as PermissionMode[]).map((mode) => {
-              const active = perm.mode === mode
-              const disabled = isBusy || (locked && mode !== 'denied')
+              const active = perm.effective_mode === mode
+              const overLimit = perm.ceiling !== null && MODE_ORDER.indexOf(mode) < MODE_ORDER.indexOf(perm.ceiling)
+              const disabled = isBusy || overLimit || (locked && mode !== 'denied')
               const tone = MODE_TONES[mode]
               return (
                 <button
                   key={mode}
                   type="button"
                   disabled={disabled}
-                  title={locked && mode !== 'denied' ? 'Cette capacité est verrouillée en v1 pour raisons de sécurité.' : undefined}
+                  title={
+                    locked && mode !== 'denied'
+                      ? 'Cette capacité est verrouillée en v1 pour raisons de sécurité.'
+                      : overLimit
+                        ? "L'administrateur de ce PC ne permet pas ce choix."
+                        : undefined
+                  }
                   onClick={() => { if (!active) void changePermission(perm.capability, mode, perm.scopes) }}
                   className="rounded-lg px-3 py-1.5 text-[12px] font-semibold transition-all"
                   style={{
@@ -252,8 +266,9 @@ export function PermissionsPage() {
       </div>
 
       <Alert tone="info" title="Le mode le plus restrictif l'emporte toujours">
-        Une règle ou une politique « automatique » ne peut jamais élargir une permission globale. La suppression définitive de fichiers
-        et l'exécution de programmes restent interdites en v1, même si vous modifiez les autres réglages.
+        Une limite fixée par l'administrateur s'applique toujours, même à une règle automatique. Une règle « automatique » que tu
+        crées se passe de ta confirmation, mais jamais d'un refus. La suppression définitive de fichiers
+        et l'exécution de programmes restent interdites en v1, même si tu modifies les autres réglages.
       </Alert>
 
       {pending.length > 0 && (

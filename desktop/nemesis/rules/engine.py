@@ -456,12 +456,19 @@ class RuleEngine:
                 if not roots:
                     raise ValueError("Aucun dossier surveillé configuré.")
                 target = roots[0]
-            return "sort_downloads", {
+            payload = {
                 "folder": str(target),
                 "dry_run": False,
                 "clean_names": action.get("clean_names", True),
                 "detect_duplicates": action.get("detect_duplicates", True),
             }
+            conditions = rule.get("conditions") or {}
+            if conditions and target.is_dir() and is_safe_path(target, self.executor.allowed_roots):
+                # Sans fichier déclencheur, les conditions choisissent les fichiers du dossier à classer.
+                payload["only_files"] = [
+                    item.name for item in target.iterdir() if item.is_file() and self.conditions_match(conditions, item)
+                ]
+            return "sort_downloads", payload
         if action_type == "move":
             if file_path is None:
                 raise ValueError("L'action 'move' nécessite un fichier déclencheur.")

@@ -76,6 +76,7 @@ Source: "..\dist\NEMESIS\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdi
 
 [Icons]
 Name: "{group}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Comment: "{#MyAppName} — assistant local-first"
+Name: "{group}\{#MyAppName} ADMIN"; Filename: "{app}\{#MyAppExeName}"; Parameters: "--admin"; Comment: "Configuration protégée de {#MyAppName}"
 Name: "{group}\Désinstaller {#MyAppName}"; Filename: "{uninstallexe}"
 Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Comment: "{#MyAppName} — assistant local-first"; Tasks: desktopicon
 

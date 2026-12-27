@@ -126,8 +126,13 @@ def sort_folder(
     dry_run: bool = True,
     clean_names: bool = True,
     detect_duplicates: bool = True,
+    only_files: Optional[List[str]] = None,
 ) -> Dict[str, Any]:
-    """Classe les fichiers d'un dossier de manière sûre, réversible et sans écrasement."""
+    """Classe les fichiers d'un dossier de manière sûre, réversible et sans écrasement.
+
+    `only_files` limite le classement à ces noms ; tout autre fichier du dossier est laissé intact.
+    """
+    selection = None if only_files is None else set(only_files)
     batch_id = f"sort-{uuid.uuid4().hex[:10]}"
     existing_hashes = collect_existing_hashes(target_dir) if detect_duplicates else {}
     seen_in_batch: Set[str] = set()
@@ -140,6 +145,8 @@ def sort_folder(
 
     for item in sorted(target_dir.iterdir(), key=lambda p: p.name.lower()):
         if not item.is_file():
+            continue
+        if selection is not None and item.name not in selection:
             continue
         if is_temporary_file(item, ignored_extensions, ignored_prefixes):
             ignored_temp += 1

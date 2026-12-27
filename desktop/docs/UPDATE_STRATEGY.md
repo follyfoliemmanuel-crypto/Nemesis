@@ -69,16 +69,14 @@ Système centralisé de détection, notification et gestion des mises à jour po
 - Historique des publications dans un fichier JSON ou Git
 
 ### Côté Desktop (Python)
-- `nemesis/update_checker.py` - Logique de vérification
+- `nemesis/core/updates.py` - Logique de vérification (releases GitHub), appelée par le portail ADMIN
 - Intégration dans `app.py` via `NemesisService`
 - Gestion des notifications via la système de notifications existant
 - Téléchargement avec vérification SHA256
 
 ### Côté Interface (React + TypeScript)
-- `components/UpdateBadge.tsx` - Icône de badge dans la barre
-- `pages/Updates.tsx` - Section paramètres mises à jour
-- `components/UpdateDialog.tsx` - Boîte de dialogue détails
-- Intégration dans `App.tsx` et `Navbar.tsx`
+- `admin/screens/Updates.tsx` - Vérification et téléchargement (portail ADMIN)
+- `components/Header.tsx` - Point sur l'icône Réglages du client quand une version est disponible
 
 ### Sécurité
 - Validation SHA256 téléchargements

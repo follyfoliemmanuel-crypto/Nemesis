@@ -16,6 +16,7 @@ import httpx
 
 from nemesis import APP_NAME, __version__
 from nemesis.ai.providers import AIError, AIManager
+from nemesis.assistant.service import AssistantPlanner
 from nemesis.cloud.connector import CloudConnector, CloudError
 from nemesis.core import autostart as autostart_module
 from nemesis.core import backup as backup_module
@@ -80,6 +81,7 @@ class NemesisService:
         )
         self.executor = TaskExecutor(self.config, self.db, self.permissions, self.paths["reports"])
         self.rules = RuleEngine(self.db, self.config, self.executor)
+        self.assistant = AssistantPlanner(self)
         self.ai = AIManager(
             self.db,
             self.config,
@@ -577,6 +579,15 @@ class NemesisService:
             {"confirmation_id": conf_id, "approve": bool(approve)},
         )
         return outcome
+
+    # ------------------------------------------------------------------ assistant (demande → plan → accord)
+    def assistant_prepare(
+        self, text: str, folder: Optional[str] = None, timezone_name: Optional[str] = None
+    ) -> Dict[str, Any]:
+        return self._safe(self.assistant.prepare(text, folder, timezone_name))
+
+    def assistant_run(self, plan_id: str) -> Dict[str, Any]:
+        return self._safe(self.assistant.run(plan_id))
 
     # ------------------------------------------------------------------ files
     def scan_folder(self, folder: Optional[str] = None) -> Dict[str, Any]:

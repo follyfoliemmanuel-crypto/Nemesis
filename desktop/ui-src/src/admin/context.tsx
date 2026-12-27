@@ -15,6 +15,7 @@ export interface AdminContextValue {
   refreshSession: () => Promise<SessionStatus | null>
   openReauth: () => void
   openChangePassword: () => void
+  navigate: (page: string) => void
   lock: () => Promise<void>
   logout: () => Promise<void>
 }

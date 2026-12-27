@@ -89,19 +89,6 @@ export function SettingsPage() {
     }
   }
 
-  const checkUpdate = async () => {
-    setBusy('update')
-    try {
-      const result = await call<{ update_available: boolean; latest_version: string | null }>('check_app_update')
-      notify('success', result.update_available ? `NEMESIS ${result.latest_version} est disponible.` : 'Tu as la dernière version.')
-      await refresh()
-    } catch (e) {
-      notify('error', errMessage(e))
-    } finally {
-      setBusy(null)
-    }
-  }
-
   const toggleUpdates = async (value: boolean) => {
     setBusy('update-toggle')
     try {
@@ -356,7 +343,7 @@ export function SettingsPage() {
             <CardTitle title="Démarrage automatique" subtitle="Lancer NEMESIS à l'ouverture de votre session Windows (facultatif)." icon={RotateCcw} />
             <SwitchRow
               title="Démarrer NEMESIS automatiquement avec Windows"
-              description="Ajoute un raccourci dans le dossier Démarrage de l'utilisateur courant. Désactivable à tout moment ; la surveillance ne démarre que lorsque l'application est lancée."
+              description="NEMESIS reste discret près de l'horloge : tes automatisations tournent et les alertes arrivent, sans ouvrir de fenêtre."
               checked={boot.autostart_enabled}
               onChange={(value) => void toggleAutostart(value)}
               disabled={busy === 'autostart'}
@@ -379,16 +366,12 @@ export function SettingsPage() {
                   <Button size="sm" variant="primary" onClick={() => window.dispatchEvent(new Event('nemesis:update'))}>
                     Mettre à jour
                   </Button>
-                ) : (
-                  <Button size="sm" loading={busy === 'update'} disabled={!boot.services.update.enabled} onClick={() => void checkUpdate()}>
-                    Vérifier
-                  </Button>
-                )
+                ) : undefined
               }
             />
             <SwitchRow
               title="Me prévenir des nouvelles versions"
-              description="NEMESIS demande à GitHub s'il existe une nouvelle version, puis affiche une notification Windows. Rien ne s'installe sans ton clic."
+              description="NEMESIS regarde tout seul s'il existe une nouvelle version et t'envoie une notification. Rien ne s'installe sans ton clic."
               checked={updatePermission?.effective_mode === 'allowed'}
               disabled={busy === 'update-toggle' || (updatePermission?.ceiling != null && updatePermission.ceiling !== 'allowed')}
               onChange={(value) => void toggleUpdates(value)}
@@ -412,6 +395,14 @@ export function SettingsPage() {
               disabled={busy === 'notifications'}
               onChange={(value) => void toggleNotifications(value)}
             />
+            {boot.notifications.state === 'on' && !boot.autostart_enabled && (
+              <Alert tone="info" title="NEMESIS ne se lance pas avec Windows">
+                Quand il est fermé, il ne peut pas te prévenir.{' '}
+                <button type="button" className="link" disabled={busy === 'autostart'} onClick={() => void toggleAutostart(true)}>
+                  Le lancer avec Windows
+                </button>
+              </Alert>
+            )}
             {boot.notifications.state === 'on' && boot.notifications.blocked_by_windows && (
               <Alert tone="warning" title="Windows bloque les notifications">
                 Elles sont coupées pour tout le PC.{' '}

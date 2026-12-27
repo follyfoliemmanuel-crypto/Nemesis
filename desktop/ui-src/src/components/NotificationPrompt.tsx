@@ -2,18 +2,20 @@ import { useState } from 'react'
 import { BellRing } from 'lucide-react'
 import { call } from '../lib/bridge'
 import { errMessage, useApp } from '../lib/app-context'
-import { Button, Modal } from './ui'
+import { Button, Modal, SwitchRow } from './ui'
 
 /** Question posée une seule fois. Fermer sans choisir la repose à la prochaine ouverture. */
 export function NotificationPrompt() {
   const { boot, refresh, notify } = useApp()
   const [closed, setClosed] = useState(false)
   const [busy, setBusy] = useState(false)
+  const [autostart, setAutostart] = useState(true)
   if (closed || boot.notifications.state !== 'ask') return null
 
   const answer = async (enabled: boolean) => {
     setBusy(true)
     try {
+      if (enabled && autostart && !boot.autostart_enabled) await call('update_settings', { autostart: true })
       await call('set_notifications', enabled)
       await refresh()
     } catch (e) {
@@ -40,6 +42,15 @@ export function NotificationPrompt() {
         <li>une automatisation attend ton accord ;</li>
         <li>une de tes règles t’envoie un message.</li>
       </ul>
+      {!boot.autostart_enabled && (
+        <SwitchRow
+          title="Lancer NEMESIS avec Windows"
+          description="Il reste discret près de l’horloge. Fermé, il ne peut pas te prévenir."
+          checked={autostart}
+          onChange={setAutostart}
+          disabled={busy}
+        />
+      )}
       <p className="home-hint">Tu peux changer d’avis à tout moment dans les Réglages.</p>
     </Modal>
   )

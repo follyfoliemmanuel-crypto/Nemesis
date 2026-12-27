@@ -45,6 +45,43 @@ def focus_window(title: str) -> bool:
     return True
 
 
+def _open_event(name: str):
+    """Événement Windows partagé : relancer NEMESIS rouvre la fenêtre cachée au lieu de ne rien faire."""
+    import ctypes
+
+    kernel32 = ctypes.windll.kernel32
+    kernel32.CreateEventW.restype = ctypes.c_void_p
+    kernel32.CreateEventW.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_int, ctypes.c_wchar_p]
+    kernel32.SetEvent.argtypes = [ctypes.c_void_p]
+    kernel32.WaitForSingleObject.argtypes = [ctypes.c_void_p, ctypes.c_uint32]
+    return kernel32, kernel32.CreateEventW(None, False, False, f"{name}-ouvrir")
+
+
+def ask_running_app_to_open(name: str) -> None:
+    if sys.platform != "win32":
+        return
+    import ctypes
+
+    ctypes.windll.user32.AllowSetForegroundWindow(-1)
+    kernel32, event = _open_event(name)
+    if event:
+        kernel32.SetEvent(event)
+
+
+def listen_for_open(name: str, on_open) -> None:
+    if sys.platform != "win32":
+        return
+    kernel32, event = _open_event(name)
+    if not event:
+        return
+
+    def wait() -> None:
+        while kernel32.WaitForSingleObject(event, 0xFFFFFFFF) == 0:
+            on_open()
+
+    threading.Thread(target=wait, name="nemesis-open", daemon=True).start()
+
+
 def setup_logging(log_dir: Path) -> None:
     log_dir.mkdir(parents=True, exist_ok=True)
     formatter = logging.Formatter(
@@ -199,7 +236,9 @@ def resolve_ui_url(admin: bool = False) -> str:
     return page_path.as_uri()
 
 
-def run_desktop(debug: bool = False, admin: bool = False, profile_id: str = DEFAULT_PROFILE_ID) -> int:
+def run_desktop(
+    debug: bool = False, admin: bool = False, profile_id: str = DEFAULT_PROFILE_ID, background: bool = False
+) -> int:
     import webview
 
     paths = ensure_dirs()
@@ -210,6 +249,8 @@ def run_desktop(debug: bool = False, admin: bool = False, profile_id: str = DEFA
         logger.warning("NEMESIS est déjà en cours d'exécution (%s).", instance.name)
         if admin:
             focus_window(ADMIN_WINDOW_TITLE)
+        elif not background:
+            ask_running_app_to_open(instance.name)
         return 0
 
     # Deux ponts distincts et à liste blanche : USER (sans compte) ou ADMIN (portail privé).
@@ -256,6 +297,7 @@ def run_desktop(debug: bool = False, admin: bool = False, profile_id: str = DEFA
     try:
         ui_url = resolve_ui_url(admin=admin)
         window_title = ADMIN_WINDOW_TITLE if admin else APP_NAME
+        tray = TrayIcon(resource_path("assets/nemesis.ico"), open_window, quit_app)
         window = webview.create_window(
             window_title,
             url=ui_url,
@@ -265,11 +307,12 @@ def run_desktop(debug: bool = False, admin: bool = False, profile_id: str = DEFA
             min_size=(1024, 700),
             background_color="#070A16",
             confirm_close=False,
+            # Lancé avec Windows : NEMESIS reste discret, près de l'horloge.
+            hidden=background and not admin and tray.available,
         )
         state["window"] = window
         bridge._bind_window(window)
 
-        tray = TrayIcon(resource_path("assets/nemesis.ico"), open_window, quit_app)
         state["tray"] = tray
         if runtime is not None:
             runtime.service.desktop_notifier = tray.notify
@@ -294,6 +337,7 @@ def run_desktop(debug: bool = False, admin: bool = False, profile_id: str = DEFA
         window.events.closing += on_closing
         if not admin:
             tray.start()
+            listen_for_open(instance.name, open_window)
 
         start_kwargs: dict[str, Any] = {"debug": debug}
         # Dossiers séparés : pywebview efface le sien à la fermeture, sans toucher à l'autre fenêtre.
@@ -386,7 +430,7 @@ def main(argv: Optional[list[str]] = None) -> int:
             runtime.stop()
             core.close()
         return 0
-    return run_desktop(debug=args.debug, admin=args.admin, profile_id=args.profile)
+    return run_desktop(debug=args.debug, admin=args.admin, profile_id=args.profile, background=args.autostart_start)
 
 
 if __name__ == "__main__":

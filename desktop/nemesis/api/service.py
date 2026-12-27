@@ -53,8 +53,8 @@ def _parse_iso(value: str) -> Optional[datetime]:
         return None
 
 
-UPDATE_FIRST_CHECK_SECONDS = 30.0
-UPDATE_CHECK_SECONDS = 6 * 3600.0
+UPDATE_FIRST_CHECK_SECONDS = 15.0
+UPDATE_CHECK_SECONDS = 1800.0
 UPDATE_RETRY_SECONDS = 600.0
 
 
@@ -918,7 +918,7 @@ class NemesisService:
         if not self._update_settings().get("check_updates") or self.permissions.check("updates.check") != "allowed":
             return False
         try:
-            info = self.check_updates()
+            info = self.check_updates(log=False)
             if not info.get("update_available"):
                 return True
             version = str(info.get("latest_version") or "").lstrip("vV")
@@ -929,6 +929,7 @@ class NemesisService:
                 ):
                     return False
                 self.db.set_setting("update_notified_version", version)
+                self.db.add_log("INFO", "update_notified", f"Nouvelle version annoncée : {version}")
             return True
         except Exception as exc:
             logger.info("Vérification automatique des mises à jour impossible : %s", exc)
@@ -970,7 +971,7 @@ class NemesisService:
     def update_progress(self) -> Dict[str, Any]:
         return dict(self._update_progress)
 
-    def check_updates(self) -> Dict[str, Any]:
+    def check_updates(self, log: bool = True) -> Dict[str, Any]:
         svc = self._update_settings()
         if not svc.get("check_updates"):
             return {"enabled": False, "message": "La vérification des mises à jour est désactivée."}
@@ -999,12 +1000,13 @@ class NemesisService:
                 checksums_text = ""
         info["checksums"] = updates_module.parse_checksums(checksums_text) if checksums_text else {}
         self._latest_update = info
-        self.db.add_log(
-            "INFO",
-            "update_checked",
-            "Mise à jour disponible" if info["update_available"] else "NEMESIS est à jour",
-            {"latest": info["latest_version"], "current": __version__},
-        )
+        if log:
+            self.db.add_log(
+                "INFO",
+                "update_checked",
+                "Mise à jour disponible" if info["update_available"] else "NEMESIS est à jour",
+                {"latest": info["latest_version"], "current": __version__},
+            )
         return self._safe(info)
 
     def download_update(self, sha256: str = "") -> Dict[str, Any]:

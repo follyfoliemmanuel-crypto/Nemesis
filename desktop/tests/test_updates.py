@@ -90,6 +90,14 @@ class UpdateTests(unittest.TestCase):
             self.service.executor.execute(f"k{number}", f"t{number}", "notify", {"message": "Bonjour"})
         self.assertEqual(["NEMESIS"], self.notes)
 
+    def test_background_checks_are_frequent_and_do_not_fill_history(self) -> None:
+        self.assertLessEqual(service_module.UPDATE_CHECK_SECONDS, 3600)
+        for _ in range(3):
+            self.service.auto_check_update()
+        events = [row["event_type"] for row in self.service.db.query("SELECT event_type FROM activity_logs")]
+        self.assertEqual(1, events.count("update_notified"))
+        self.assertNotIn("update_checked", events)
+
     def test_same_version_is_silent(self) -> None:
         self.fetch.return_value = release(tag=f"v{service_module.__version__}")
         self.assertTrue(self.service.auto_check_update())

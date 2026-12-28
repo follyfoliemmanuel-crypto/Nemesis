@@ -82,7 +82,22 @@ class DebouncedFileHandler(FileSystemEventHandler):
 
     def on_moved(self, event: FileSystemEvent) -> None:
         if not event.is_directory:
-            self._schedule(Path(str(event.src_path)), "moved")
+            # Le fichier se trouve à sa nouvelle place : l'ancienne n'existe plus.
+            self._schedule(Path(str(event.dest_path)), "moved")
+
+    def on_modified(self, event: FileSystemEvent) -> None:
+        if not event.is_directory:
+            self.modified(Path(str(event.src_path)))
+
+    def modified(self, path: Path) -> None:
+        """Un fichier en cours d'arrivée est « modifié » sans arrêt : on attend la fin, un seul événement."""
+        for event in ("created", "moved"):
+            with self._lock:
+                arriving = f"{event}:{path}".lower() in self._timers
+            if arriving:
+                self._schedule(path, event)
+                return
+        self._schedule(path, "modified")
 
 
 class FolderWatcher:
@@ -104,7 +119,7 @@ class FolderWatcher:
         self._handler: Optional[DebouncedFileHandler] = None
         self._stop = threading.Event()
         self._poll_thread: Optional[threading.Thread] = None
-        self._snapshot: Dict[str, Set[str]] = {}
+        self._snapshot: Dict[str, Dict[str, float]] = {}
 
     def start(self) -> List[Path]:
         self._stop.clear()
@@ -117,13 +132,13 @@ class FolderWatcher:
             self.last_error = "Aucun dossier surveillé valide."
             self.mode = "stopped"
             return []
+        self._handler = DebouncedFileHandler(self.config, self.callback)
         if _WATCHDOG_IMPORT_ERROR:
             self.last_error = f"watchdog indisponible ({_WATCHDOG_IMPORT_ERROR})"
             logger.warning("Watchdog indisponible, repli en scrutation périodique : %s", self.last_error)
             self._start_polling()
             return list(self.watched)
 
-        self._handler = DebouncedFileHandler(self.config, self.callback)
         if self._try_observer(Observer, "watchdog"):
             return list(self.watched)
         if PollingObserver is not None and self._try_observer(PollingObserver, "polling-watchdog"):
@@ -167,12 +182,15 @@ class FolderWatcher:
         self._poll_thread.start()
         logger.info("Surveillance active (polling) : %d dossier(s).", len(self.watched))
 
-    def _scan(self, folder: Path) -> Set[str]:
-        found: Set[str] = set()
+    def _scan(self, folder: Path) -> Dict[str, float]:
+        found: Dict[str, float] = {}
         try:
             for item in folder.iterdir():
-                if item.is_file():
-                    found.add(str(item).lower())
+                try:
+                    if item.is_file():
+                        found[str(item)] = item.stat().st_mtime
+                except OSError:  # Fichier parti pendant la lecture.
+                    continue
         except OSError as exc:
             logger.debug("Lecture dossier impossible (%s) : %s", folder, exc)
         return found
@@ -182,21 +200,13 @@ class FolderWatcher:
             for folder in self.watched:
                 key = str(folder)
                 current = self._scan(folder)
-                previous = self._snapshot.get(key, set())
-                new_paths = current - previous
+                previous = self._snapshot.get(key, {})
                 self._snapshot[key] = current
-                for raw in sorted(new_paths):
-                    path = Path(raw)
-                    if not path.exists():
-                        continue
-                    try:
-                        ignored_ext = self.config.get("ignored_extensions", [])
-                        ignored_prefix = self.config.get("ignored_prefixes", ["~$", "."])
-                        if is_temporary_file(path, ignored_ext, ignored_prefix):
-                            continue
-                        self.callback(path, "created")
-                    except Exception:
-                        logger.exception("Erreur scrutation pour %s", path)
+                for raw in sorted(current):
+                    if raw not in previous:
+                        self._handler._schedule(Path(raw), "created")
+                    elif current[raw] != previous[raw]:
+                        self._handler.modified(Path(raw))
 
     def refresh(self) -> List[Path]:
         """Redémarre la surveillance après modification des dossiers surveillés."""

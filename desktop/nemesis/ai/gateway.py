@@ -101,6 +101,22 @@ def _clean_model(value: Any, fallback: str = "") -> str:
     return clean
 
 
+_UNAVAILABLE = "Le service d'intelligence artificielle est temporairement indisponible."
+
+
+def _http_problem(status: int) -> tuple[str, str]:
+    """(message pour l'utilisateur, explication pour l'administrateur) d'une erreur HTTP d'un fournisseur."""
+    if status in (401, 403):
+        return _UNAVAILABLE, "clé API refusée"
+    if status == 404:
+        return _UNAVAILABLE, "modèle ou adresse introuvable"
+    if status == 429:
+        return "Le fournisseur d'IA a atteint sa limite d'utilisation. Réessaie plus tard.", "limite du fournisseur atteinte"
+    if status >= 500:
+        return _UNAVAILABLE, "panne chez le fournisseur"
+    return _UNAVAILABLE, "demande refusée"
+
+
 class AIGateway:
     """Passerelle IA globale du CORE.
 
@@ -125,6 +141,8 @@ class AIGateway:
         self._network_checker = network_checker
         self._now = now or time.time
         self._lock = threading.RLock()
+        # Une demande à la fois : deux envois simultanés ne peuvent pas dépasser la limite du jour.
+        self._quota_gate = threading.Lock()
 
     # ------------------------------------------------------------------ config interne
     def _default_ai(self) -> Dict[str, Any]:
@@ -436,7 +454,7 @@ class AIGateway:
         http_status: Optional[int] = None,
     ) -> None:
         now = datetime.now(timezone.utc)
-        today = now.date().isoformat()
+        today = date.today().isoformat()  # Même jour que le contrôle des limites (heure du PC).
         latency = max(0, int(latency_ms))
         pid = provider if provider in GLOBAL_AI_PROVIDERS else str(provider or "unknown")[:32]
         profile = str(profile_id or "local")[:64]
@@ -560,11 +578,12 @@ class AIGateway:
                         f"{base}/api/chat",
                         json={"model": model, "messages": messages, "stream": False},
                     )
-                    if res.status_code >= 400:
+                    if not res.is_success:
+                        message, why = _http_problem(res.status_code)
                         self._raise_ai(
-                            "Le service d'intelligence artificielle est temporairement indisponible.",
+                            message,
                             code="http_error",
-                            detail=f"Ollama a renvoyé une erreur HTTP {res.status_code}.",
+                            detail=f"Ollama a renvoyé une erreur HTTP {res.status_code} ({why}).",
                             http_status=res.status_code,
                         )
                     data = res.json()
@@ -595,11 +614,12 @@ class AIGateway:
                         headers={"x-goog-api-key": key, "Content-Type": "application/json"},
                         json=body,
                     )
-                    if res.status_code >= 400:
+                    if not res.is_success:
+                        message, why = _http_problem(res.status_code)
                         self._raise_ai(
-                            "Le service d'intelligence artificielle est temporairement indisponible.",
+                            message,
                             code="http_error",
-                            detail=f"Gemini a renvoyé une erreur HTTP {res.status_code}.",
+                            detail=f"Gemini a renvoyé une erreur HTTP {res.status_code} ({why}).",
                             http_status=res.status_code,
                         )
                     data = res.json()
@@ -619,11 +639,12 @@ class AIGateway:
                     headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"},
                     json={"model": model, "messages": messages, "temperature": 0.2},
                 )
-                if res.status_code >= 400:
+                if not res.is_success:
+                    message, why = _http_problem(res.status_code)
                     self._raise_ai(
-                        "Le service d'intelligence artificielle est temporairement indisponible.",
+                        message,
                         code="http_error",
-                        detail=f"{PROVIDER_INFO[pid]['label']} a renvoyé une erreur HTTP {res.status_code}.",
+                        detail=f"{PROVIDER_INFO[pid]['label']} a renvoyé une erreur HTTP {res.status_code} ({why}).",
                         http_status=res.status_code,
                     )
                 data = res.json()
@@ -666,6 +687,10 @@ class AIGateway:
         profile_id: str,
     ) -> str:
         """Appel utilisateur avec contrôle de quota AVANT tout appel réseau + métriques expurgées."""
+        with self._quota_gate:
+            return self._invoke(provider, messages, profile_id=profile_id)
+
+    def _invoke(self, provider: str, messages: List[Dict[str, str]], *, profile_id: str) -> str:
         quota = self.quota_status(profile_id)
         if not quota["allowed"]:
             exc = AIError(quota["message"])
@@ -722,10 +747,17 @@ class AIGateway:
             if pid == "ollama":
                 with httpx.Client(timeout=httpx.Timeout(min(timeout, 10.0), connect=3.0)) as client:
                     res = client.get(f"{base}/api/tags")
-                if res.status_code >= 400:
+                if not res.is_success:
                     return {"ok": False, "message": f"Ollama a répondu HTTP {res.status_code}."}
                 data = res.json()
                 models = [m.get("name") for m in (data.get("models") or []) if isinstance(m, dict) and m.get("name")]
+                installed = {str(m) for m in models} | {str(m).removesuffix(":latest") for m in models}
+                if cfg["model"] not in installed:
+                    return {
+                        "ok": False,
+                        "message": f"Ollama répond, mais le modèle « {cfg['model']} » n'est pas installé.",
+                        "models": [str(m) for m in models[:50]],
+                    }
                 return {
                     "ok": True,
                     "message": f"Ollama joignable ({len(models)} modèle(s) local(aux)).",
@@ -751,8 +783,11 @@ class AIGateway:
                 res = client.get(f"{base}/models", headers=headers)
             if res.status_code in (401, 403):
                 return {"ok": False, "message": "Clé API refusée par le fournisseur."}
-            if res.status_code >= 400:
-                return {"ok": False, "message": f"Le fournisseur a répondu HTTP {res.status_code}."}
+            if not res.is_success:
+                return {
+                    "ok": False,
+                    "message": f"Le fournisseur a répondu HTTP {res.status_code} ({_http_problem(res.status_code)[1]}).",
+                }
             result: Dict[str, Any] = {"ok": True, "message": "Connexion au fournisseur vérifiée avec succès."}
             try:
                 data = res.json()
@@ -769,10 +804,13 @@ class AIGateway:
                             models.append(name)
                 if models:
                     result["models"] = models[:50]
-            except ValueError:
-                pass
+                    if cfg["model"] not in models:
+                        result["ok"] = False
+                        result["message"] = f"La clé fonctionne, mais le modèle « {cfg['model']} » n'est pas dans la liste du fournisseur."
+            except (ValueError, AttributeError):
+                return {"ok": False, "message": "Réponse invalide du fournisseur IA : vérifie l'adresse du service."}
             return result
         except httpx.RequestError as exc:
             return {"ok": False, "message": f"Fournisseur injoignable ({type(exc).__name__})."}
-        except ValueError:
+        except (ValueError, AttributeError):
             return {"ok": False, "message": "Réponse invalide du fournisseur IA."}

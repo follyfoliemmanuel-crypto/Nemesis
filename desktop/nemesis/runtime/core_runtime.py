@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import threading
+import time
 from pathlib import Path
 from typing import Callable, Dict, List, Optional
 
@@ -20,6 +21,9 @@ from nemesis.identity.store import IdentityStore
 from nemesis.runtime.migration import migrate_legacy_data
 from nemesis.runtime.profiles import ensure_profile, list_profiles
 from nemesis.security.dpapi import SecretStore
+
+# Délai maximum avant qu'une limite posée dans l'espace admin s'applique à une application déjà ouverte.
+CEILINGS_MAX_AGE_SECONDS = 1.0
 
 
 class CoreRuntime:
@@ -50,6 +54,7 @@ class CoreRuntime:
         self._ai_gateway: Optional[AIGateway] = None
         self._ceilings: Dict[str, str] = {}
         self._ceilings_error: Optional[BaseException] = None
+        self._ceilings_read_at = 0.0
         self.migration: Dict[str, object] = (
             migrate_legacy_data(self.root)
             if auto_migrate
@@ -113,6 +118,7 @@ class CoreRuntime:
         """Recharge les plafonds globaux depuis `core.db` s'il existe (sans le créer)."""
         with self._lock:
             self._ceilings_error = None
+            self._ceilings_read_at = time.monotonic()
             if not self.core_db_path.is_file():
                 self._ceilings = {}
                 return {}
@@ -131,6 +137,9 @@ class CoreRuntime:
     def ceilings_provider(self) -> Dict[str, str]:
         """Fournisseur transmis à `PermissionManager`. En cas d'erreur, lève → refus par défaut."""
         with self._lock:
+            # L'espace admin tourne dans un autre processus : relire évite d'appliquer une vieille limite.
+            if time.monotonic() - self._ceilings_read_at >= CEILINGS_MAX_AGE_SECONDS:
+                self.refresh_ceilings()
             if self._ceilings_error is not None:
                 raise RuntimeError("Plafonds globaux indisponibles.") from self._ceilings_error
             return dict(self._ceilings)

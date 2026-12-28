@@ -35,6 +35,7 @@ from nemesis.core.connectivity import NetworkMonitor
 from nemesis.core.db import LocalDatabase, utc_now_iso
 from nemesis.core.paths import app_data_dir, ensure_dirs, legacy_agent_dir
 from nemesis.engine.executor import TaskExecutor
+from nemesis.engine.sorter import is_own_move
 from nemesis.engine.watcher import FolderWatcher
 from nemesis.rules.engine import RuleEngine
 from nemesis.security.dpapi import SecretStore
@@ -116,6 +117,7 @@ class NemesisService:
             admin_secrets=cloud_secrets,
         )
         self._seed_defaults()
+        self._reconcile_confirmations()
 
         self.watcher: Optional[FolderWatcher] = None
         self._thread: Optional[threading.Thread] = None
@@ -244,12 +246,25 @@ class NemesisService:
                 except Exception:
                     logger.exception("Erreur synchronisation Cloud")
 
+    def _watching_allowed(self) -> bool:
+        return self.permissions.check("files.watch") == "allowed"
+
+    def _auto_sort_waiting(self, folder: str) -> bool:
+        """Un classement automatique de ce dossier attend déjà : inutile d'en empiler un autre."""
+        waiting = [item["payload"] for item in self.db.fetch_pending_queue(100)]
+        waiting += [(conf["payload"].get("payload") or {}) for conf in self.permissions.list_pending(True)]
+        return any(p.get("trigger") == "auto_organize" and p.get("folder") == folder for p in waiting)
+
     def _on_file_event(self, path: Path, event: str) -> None:
+        # Un fichier que NEMESIS vient de renommer ou de remettre en place ne relance rien.
+        if is_own_move(path) or not self._watching_allowed():
+            return
         try:
             self.rules.handle_file_event(path, event)
         except Exception:
             logger.exception("Erreur évaluation des règles pour %s", path)
-        if self.config.get("auto_organize"):
+        events = self.config.get("watcher_events") or ["created", "moved"]
+        if self.config.get("auto_organize") and event in events and not self._auto_sort_waiting(str(path.parent)):
             folder = path.parent
             task_id = f"auto-{uuid.uuid4().hex[:10]}"
             self.db.enqueue_task(
@@ -316,7 +331,7 @@ class NemesisService:
                 "autostart_enabled": autostart_module.is_enabled(),
                 "notifications": self.notifications_status(),
                 "watcher": {
-                    "mode": self.watcher.mode if self.watcher else "stopped",
+                    "mode": self.watcher.mode if self.watcher and self._watching_allowed() else "stopped",
                     "watched_folders": [str(p) for p in resolved_folders(self.config)],
                     "last_error": self.watcher.last_error if self.watcher else None,
                 },
@@ -332,6 +347,7 @@ class NemesisService:
         }
 
     def set_notifications(self, enabled: bool) -> Dict[str, Any]:
+        self._require_setting("system.settings")
         self.config["notifications"] = "on" if enabled else "off"
         self._save_config()
         self.db.add_log("INFO", "settings_updated", "Notifications autorisées" if enabled else "Notifications coupées")
@@ -392,15 +408,14 @@ class NemesisService:
         series = [{"day": day, "count": count} for day, count in buckets.items()]
         status_counts = {
             row["status"]: int(row["c"])
-            for row in self.db.query("SELECT status, COUNT(*) AS c FROM processed_tasks GROUP BY status")
+            for row in self.db.query("SELECT status, COUNT(*) AS c FROM processed_tasks "
+                "WHERE idempotency_key NOT LIKE '%:confirmed' GROUP BY status"
+            )
         }
         rules = self.db.list_rules()
         permissions = self.permissions.list_all()
         moves_row = self.db.query_one("SELECT COUNT(*) AS c FROM file_moves WHERE undone = 0")
         batches_row = self.db.query_one("SELECT COUNT(DISTINCT batch_id) AS c FROM file_moves")
-        pending_runs = self.db.query_one(
-            "SELECT COUNT(*) AS c FROM rule_runs WHERE status = 'pending_confirmation'"
-        )
         return self._safe(
             {
                 "assistant_name": self.config.get("assistant_name", "NEMESIS"),
@@ -411,8 +426,7 @@ class NemesisService:
                     "completed": status_counts.get("completed", 0),
                     "failed": status_counts.get("failed", 0),
                     "rejected": status_counts.get("rejected", 0),
-                    "pending_confirmation": status_counts.get("pending_confirmation", 0)
-                    + int(pending_runs["c"] if pending_runs else 0),
+                    "pending_confirmation": status_counts.get("pending_confirmation", 0),
                 },
                 "rules": {
                     "total": len(rules),
@@ -436,7 +450,7 @@ class NemesisService:
                 "recent_runs": self.db.list_rule_runs(None, 6),
                 "network": self.network.status(),
                 "watcher": {
-                    "mode": self.watcher.mode if self.watcher else "stopped",
+                    "mode": self.watcher.mode if self.watcher and self._watching_allowed() else "stopped",
                     "watched_folders": [str(p) for p in resolved_folders(self.config)],
                 },
                 "ai": {
@@ -471,45 +485,75 @@ class NemesisService:
                 out.append(str(path))
         return out
 
+    def _require_setting(self, capability: str) -> None:
+        if self.permissions.check(capability) != "allowed":
+            raise ValueError(
+                f"« {self.permissions.label(capability)} » est refusé. Change-le dans Autorisations, "
+                "ou demande à l'administrateur si c'est lui qui limite."
+            )
+
+    @staticmethod
+    def _clean_events(raw: Any) -> List[str]:
+        events = [e for e in ("created", "moved", "modified") if isinstance(raw, list) and e in raw]
+        if not events:
+            raise ValueError("Choisis au moins un moment pour ranger automatiquement.")
+        return events
+
     def update_settings(self, data: Dict[str, Any]) -> Dict[str, Any]:
+        """Tout est vérifié avant d'être appliqué : un réglage invalide n'en modifie aucun."""
         if not isinstance(data, dict):
             raise ValueError("Paramètres invalides.")
+        if set(data) - {"autostart"}:
+            self._require_setting("system.settings")
         changed: List[str] = []
+        new: Dict[str, Any] = {}
         if "assistant_name" in data:
             name = str(data["assistant_name"] or "").strip()
             if not name or len(name) > 40:
                 raise ValueError("Le nom de l'assistant doit contenir entre 1 et 40 caractères.")
-            self.config["assistant_name"] = name
+            new["assistant_name"] = name
             changed.append("assistant_name")
         if "theme" in data:
             theme = str(data["theme"])
             if theme not in ("dark", "light"):
                 raise ValueError("Thème invalide.")
-            self.config["theme"] = theme
+            new["theme"] = theme
             changed.append("theme")
         if "watched_folders" in data:
             folders = self._normalize_folders(data["watched_folders"])
             if not folders:
                 raise ValueError("Sélectionne au moins un dossier à surveiller.")
-            self.config["watched_folders"] = folders
+            new["watched_folders"] = folders
             changed.append("watched_folders")
         for key in ("auto_organize", "clean_names", "detect_duplicates", "dry_run_default"):
             if key in data:
-                self.config[key] = bool(data[key])
+                if not isinstance(data[key], bool):
+                    raise ValueError("Réglage invalide : oui ou non attendu.")
+                new[key] = data[key]
                 changed.append(key)
         if "watched_events" in data:
-            events = [str(e) for e in data["watched_events"] if str(e) in ("created", "moved", "modified")]
-            if events:
-                self.config["watcher_events"] = events
-                changed.append("watched_events")
+            new["watcher_events"] = self._clean_events(data["watched_events"])
+            changed.append("watched_events")
         if "autostart" in data:
-            desired = bool(data["autostart"])
+            desired = data["autostart"]
+            if not isinstance(desired, bool):
+                raise ValueError("Réglage invalide : oui ou non attendu.")
+            if desired:  # Couper le démarrage automatique reste toujours possible.
+                self._require_setting("system.autostart")
             ok = autostart_module.set_enabled(desired)
-            if desired and not ok and sys.platform == "win32":
+            if not ok and sys.platform == "win32":
                 raise ValueError("Impossible de configurer le démarrage automatique Windows.")
-            self.config["autostart"] = desired if ok else False
+            new["autostart"] = desired if ok else False
             changed.append("autostart")
-        self._save_config()
+        previous = {key: deepcopy(self.config[key]) for key in new if key in self.config}
+        self.config.update(new)
+        try:
+            self._save_config()
+        except OSError as exc:
+            for key in new:
+                self.config.pop(key, None)
+            self.config.update(previous)
+            raise ValueError("Réglages non enregistrés : le fichier est inaccessible ou le disque est plein.") from exc
         if "watched_folders" in data:
             self._refresh_watcher()
         self.db.add_log("INFO", "settings_updated", "Paramètres mis à jour", {"keys": changed})
@@ -518,7 +562,11 @@ class NemesisService:
     def complete_onboarding(self, data: Dict[str, Any]) -> Dict[str, Any]:
         if not isinstance(data, dict):
             raise ValueError("Données d'assistant de configuration invalides.")
+        self._require_setting("system.settings")
         payload = dict(data)
+        if payload.get("autostart"):
+            self._require_setting("system.autostart")
+        events = self._clean_events(payload["watched_events"]) if "watched_events" in payload else None
         folder_input = payload.get("watched_folders") or self.config.get("watched_folders") or ["~/Downloads"]
         folders = self._normalize_folders(folder_input)
         if not folders:
@@ -549,9 +597,10 @@ class NemesisService:
                     consent=bool(payload.get("ai_consent", False)),
                     memory_enabled=bool(payload.get("ai_memory", False)),
                 )
-        autostart_ok = False
-        if payload.get("autostart"):
-            autostart_ok = autostart_module.set_enabled(True)
+        autostart_ok = autostart_module.is_enabled()
+        if "autostart" in payload and bool(payload["autostart"]) != autostart_ok:
+            if autostart_module.set_enabled(bool(payload["autostart"])):
+                autostart_ok = bool(payload["autostart"])
 
         self.config["assistant_name"] = name
         self.config["theme"] = theme
@@ -559,10 +608,8 @@ class NemesisService:
         self.config["auto_organize"] = bool(payload.get("auto_organize", False))
         self.config["autostart"] = bool(autostart_ok)
         self.config["onboarding_completed"] = True
-        if "watched_events" in payload and isinstance(payload["watched_events"], list):
-            events = [str(e) for e in payload["watched_events"] if str(e) in ("created", "moved", "modified")]
-            if events:
-                self.config["watcher_events"] = events
+        if events is not None:
+            self.config["watcher_events"] = events
         self._save_config()
         self._refresh_watcher()
         self.db.add_log(
@@ -613,7 +660,7 @@ class NemesisService:
 
     # ------------------------------------------------------------------ permissions / confirmations
     def set_permission(self, capability: str, mode: str, scopes: Optional[List[str]] = None) -> Dict[str, Any]:
-        permission = self.permissions.set(capability, mode, scopes or [])
+        permission = self.permissions.set(capability, mode, scopes)
         if capability == "network.access" and mode != "allowed":
             # Par cohérence, le mode connecté ne peut rester actif sans accès réseau autorisé.
             if self.config.get("services", {}).get("cloud_enabled"):
@@ -622,8 +669,9 @@ class NemesisService:
         self.db.add_log(
             "INFO",
             "permission_updated",
-            f"Permission « {capability} » définie sur {mode}",
-            {"capability": capability, "mode": mode, "scopes": scopes or []},
+            f"Autorisation « {self.permissions.label(capability)} » : "
+            + {"allowed": "autorisé", "confirm": "demander", "denied": "refusé"}[mode],
+            {"capability": capability, "mode": mode, "scopes": permission.get("scopes") or []},
         )
         return self._safe({"ok": True, "permission": permission, "permissions": self.permissions.list_all()})
 
@@ -642,6 +690,9 @@ class NemesisService:
         outcome: Dict[str, Any] = {"ok": True, "approved": bool(approve), "confirmation_id": conf_id}
         if approve and existing["kind"] == "task":
             outcome["execution"] = self._safe(self.executor.approve_confirmation(resolved))
+        if existing["kind"] == "task":
+            done = outcome.get("execution") or {"status": "rejected", "result": {"error": "Tu as refusé cette action."}}
+            self._close_task(existing, str(done.get("status") or "failed"), done.get("result") or {})
         self.db.add_log(
             "INFO",
             "confirmation_resolved",
@@ -649,6 +700,47 @@ class NemesisService:
             {"confirmation_id": conf_id, "approve": bool(approve)},
         )
         return outcome
+
+    def _close_task(self, confirmation: Dict[str, Any], status: str, result: Dict[str, Any]) -> None:
+        """Reporte l'issue d'une confirmation sur la tâche, la file et l'exécution de règle d'origine."""
+        payload = confirmation.get("payload") or {}
+        key, task_id = str(payload.get("original_key") or ""), str(payload.get("task_id") or "")
+        self.db.execute(
+            "UPDATE processed_tasks SET status = ?, result_json = ? "
+            "WHERE idempotency_key = ? AND status = 'pending_confirmation'",
+            (status, json.dumps(result, ensure_ascii=False, default=str), key),
+        )
+        self.db.execute(
+            "UPDATE local_queue SET status = ? WHERE idempotency_key = ? AND status = 'awaiting_confirmation'",
+            ({"completed": "done", "rejected": "rejected"}.get(status, "failed"), key),
+        )
+        if payload.get("rule_id"):
+            message = self.rules._summarize(str(payload.get("action") or ""), status, result)
+            for run in self.db.list_rule_runs(str(payload["rule_id"]), 500):
+                task = run["details"].get("task") or {}
+                if run["status"] == "pending_confirmation" and task.get("task_id") == task_id:
+                    self.db.execute(
+                        "UPDATE rule_runs SET status = ?, message = ? WHERE id = ?", (status, message, run["id"])
+                    )
+
+    def _reconcile_confirmations(self) -> None:
+        """Au démarrage : aucune tâche ne reste « en attente » si sa question a déjà reçu une réponse."""
+        rows = self.db.query("SELECT result_json FROM processed_tasks WHERE status = 'pending_confirmation'")
+        for row in rows:
+            try:
+                conf = self.permissions.get_pending(str(json.loads(row["result_json"]).get("confirmation_id")))
+            except (ValueError, AttributeError):
+                continue
+            if conf is None or conf["status"] == "pending":
+                continue
+            if conf["status"] == "denied":
+                self._close_task(conf, "rejected", {"error": "Tu as refusé cette action."})
+                continue
+            done = self.db.is_already_processed(str((conf["payload"] or {}).get("idempotency_key")))
+            if done:
+                self._close_task(conf, done["status"], done["result"])
+            else:
+                self._close_task(conf, "failed", {"error": "Action interrompue par l'arrêt de NEMESIS."})
 
     # ------------------------------------------------------------------ assistant (demande → plan → accord)
     def assistant_prepare(
@@ -686,10 +778,12 @@ class NemesisService:
         self,
         file_path: str,
         destination_folder: Optional[str] = None,
-        clean_names: bool = True,
+        clean_names: Optional[bool] = None,
         dry_run: bool = False,
     ) -> Dict[str, Any]:
-        payload: Dict[str, Any] = {"file_path": file_path, "clean_names": clean_names, "dry_run": dry_run}
+        payload: Dict[str, Any] = {"file_path": file_path, "dry_run": dry_run}
+        if clean_names is not None:
+            payload["clean_names"] = bool(clean_names)
         if destination_folder:
             payload["destination_folder"] = destination_folder
         return self._run_task("organize_file", payload)
@@ -745,13 +839,18 @@ class NemesisService:
         return self._safe(self.rules.create_rule(data))
 
     def update_rule(self, rule_id: str, data: Dict[str, Any]) -> Dict[str, Any]:
-        return self._safe(self.rules.update_rule(rule_id, data))
+        rule = self.rules.update_rule(rule_id, data)
+        self.db.add_log("INFO", "rule_updated", f"Règle modifiée : {rule['name']}", {"rule_id": rule_id})
+        return self._safe(rule)
 
     def delete_rule(self, rule_id: str) -> Dict[str, Any]:
         return {"ok": self.rules.delete_rule(rule_id)}
 
     def toggle_rule(self, rule_id: str, enabled: bool) -> Dict[str, Any]:
-        return self._safe(self.rules.set_enabled(rule_id, bool(enabled)))
+        rule = self.rules.set_enabled(rule_id, bool(enabled))
+        state = "activée" if enabled else "mise en pause"
+        self.db.add_log("INFO", "rule_toggled", f"Règle {state} : {rule['name']}", {"rule_id": rule_id})
+        return self._safe(rule)
 
     def run_rule(self, rule_id: str) -> Dict[str, Any]:
         return self._safe(self.rules.run_rule(rule_id, trigger="manual", respect_enabled=False))

@@ -474,7 +474,7 @@ class UserBridge:
         self,
         file_path: str,
         destination_folder: Optional[str] = None,
-        clean_names: bool = True,
+        clean_names: Optional[bool] = None,
         dry_run: bool = False,
     ) -> Dict[str, Any]:
         if not isinstance(file_path, str) or not file_path:
@@ -482,7 +482,7 @@ class UserBridge:
         return self._service.organize_file(
             file_path,
             destination_folder=destination_folder if isinstance(destination_folder, str) else None,
-            clean_names=clean_names is not False,
+            clean_names=clean_names if isinstance(clean_names, bool) else None,
             dry_run=dry_run is True,
         )
 

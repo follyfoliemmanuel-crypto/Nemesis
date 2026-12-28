@@ -4,14 +4,15 @@ import hashlib
 import hmac
 import json
 import re
+import threading
 import time
-from typing import Any, Callable, Dict, List, Optional
+from typing import Any, Callable, Dict, Optional
+from urllib.parse import quote
 
 import httpx
 
 from nemesis.core.connectivity import NetworkMonitor
 from nemesis.core.db import LocalDatabase
-from nemesis.engine.executor import ALLOWED_ACTIONS
 from nemesis.security.permissions import PermissionManager
 
 LOCAL_HOST_RE = re.compile(r"^https?://(localhost|127\.0\.0\.1)(:\d+)?(/.*)?$", re.IGNORECASE)
@@ -45,6 +46,7 @@ class CloudConnector:
         self._execute_task = execute_task_cb
         self._admin_settings = admin_settings
         self._admin_secrets = admin_secrets
+        self._sync_lock = threading.Lock()
         self.last_sync_at: Optional[float] = None
         self.last_error: Optional[str] = None
         self.last_auth_error: Optional[str] = None
@@ -209,6 +211,46 @@ class CloudConnector:
 
     def sync_once(self, watched_count: int, version: str = "1.0.0") -> Dict[str, Any]:
         """Cycle connecté : heartbeat, journaux, tâches distantes. Ne lève jamais vers l'appelant."""
+        if not self._sync_lock.acquire(blocking=False):  # Jamais deux cycles à la fois.
+            return {"skipped": True, "reason": "busy"}
+        try:
+            return self._sync(watched_count, version)
+        finally:
+            self._sync_lock.release()
+
+    def _auth_refused(self, status_code: int) -> Dict[str, Any]:
+        self.last_auth_error = (
+            f"Le hub refuse la connexion (HTTP {status_code}) : jeton ou secret de signature à vérifier dans l'espace admin."
+        )
+        self.last_error = self.last_auth_error
+        return {"ok": False, "auth_error": True, "error": self.last_error}
+
+    def _waiting(self) -> Dict[str, str]:
+        """Tâches du hub en attente d'un accord sur ce PC (task_id → clé). Gardé après un redémarrage."""
+        try:
+            data = json.loads(self.db.get_setting("cloud_waiting") or "{}")
+        except ValueError:
+            return {}
+        return data if isinstance(data, dict) else {}
+
+    def _report(self, client: httpx.Client, task_id: str, result: Dict[str, Any]) -> bool:
+        body = json.dumps(result, ensure_ascii=False, default=str).encode("utf-8")
+        res = client.post(f"/api/agent/tasks/{quote(task_id, safe='')}/result", content=body, headers=self._headers(body))
+        return res.is_success
+
+    def _report_answers(self, client: httpx.Client) -> None:
+        """Annonce au hub l'issue des tâches auxquelles l'utilisateur vient de répondre."""
+        waiting = self._waiting()
+        for task_id, key in list(waiting.items()):
+            done = self.db.is_already_processed(key)
+            if done is not None and done["status"] == "pending_confirmation":
+                continue
+            answer = done or {"status": "failed", "result": {"error": "Historique local effacé."}}
+            if self._report(client, task_id, {"task_id": task_id, "status": answer["status"], "result": answer["result"]}):
+                waiting.pop(task_id)
+        self.db.set_setting("cloud_waiting", json.dumps(waiting))
+
+    def _sync(self, watched_count: int, version: str) -> Dict[str, Any]:
         svc = self.services
         if not svc.get("cloud_enabled"):
             return {"skipped": True, "reason": "disabled"}
@@ -237,11 +279,9 @@ class CloudConnector:
                 body = json.dumps(heartbeat).encode("utf-8")
                 res = client.post("/api/agent/heartbeat", content=body, headers=self._headers(body))
                 if res.status_code in (401, 403):
-                    self.last_auth_error = f"Authentification refusée par le Hub (HTTP {res.status_code})."
-                    self.last_error = self.last_auth_error
-                    return {"ok": False, "auth_error": True, "error": self.last_error}
-                if res.status_code >= 400:
-                    raise CloudError(f"Heartbeat refusé (HTTP {res.status_code}).")
+                    return self._auth_refused(res.status_code)
+                if not res.is_success:  # Une redirection n'est pas une réponse du hub.
+                    raise CloudError(f"réponse inattendue (HTTP {res.status_code})")
 
                 # Journaux locaux non synchronisés
                 logs = self.db.get_unsynced_logs(30)
@@ -261,41 +301,50 @@ class CloudConnector:
                     }
                     body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
                     res = client.post("/api/agent/logs/batch", content=body, headers=self._headers(body))
-                    if res.status_code < 400:
-                        self.db.mark_logs_synced([int(l["id"]) for l in logs])
-                        summary["logs_pushed"] = len(logs)
+                    if not res.is_success:
+                        raise CloudError(f"historique refusé (HTTP {res.status_code})")
+                    self.db.mark_logs_synced([int(l["id"]) for l in logs])
+                    summary["logs_pushed"] = len(logs)
+
+                self._report_answers(client)
 
                 # Tâches distantes (toujours soumises aux permissions locales)
                 res = client.get(
-                    f"/api/agent/tasks/pending?agent_id={agent_id}",
+                    "/api/agent/tasks/pending",
+                    params={"agent_id": agent_id},
                     headers={"Authorization": f"Bearer {token}"},
                 )
                 if res.status_code in (401, 403):
-                    self.last_auth_error = f"Authentification refusée par le Hub (HTTP {res.status_code})."
-                    self.last_error = self.last_auth_error
-                    return {"ok": False, "auth_error": True, "error": self.last_error}
-                if res.status_code == 200:
-                    tasks = (res.json() or {}).get("tasks") or []
-                    for task in tasks if isinstance(tasks, list) else []:
-                        task_id = str(task.get("task_id") or "")
+                    return self._auth_refused(res.status_code)
+                if not res.is_success:
+                    raise CloudError(f"tâches indisponibles (HTTP {res.status_code})")
+                data = res.json()
+                tasks = data.get("tasks") if isinstance(data, dict) else None
+                for task in tasks if isinstance(tasks, list) else []:
+                    # Une action inconnue passe aussi par l'exécuteur : il la refuse et le hub le sait.
+                    if isinstance(task, dict) and task.get("task_id"):
+                        task_id = str(task["task_id"])
                         action = str(task.get("action") or "")
-                        if not task_id or action not in ALLOWED_ACTIONS:
-                            continue
                         payload = task.get("payload") if isinstance(task.get("payload"), dict) else {}
                         idem = str(task.get("idempotency_key") or f"cloud-{task_id}")
                         result = self._execute_task(idem, task_id, action, payload)
-                        result_body = json.dumps(result, ensure_ascii=False).encode("utf-8")
-                        report = client.post(
-                            f"/api/agent/tasks/{task_id}/result",
-                            content=result_body,
-                            headers=self._headers(result_body),
-                        )
-                        if report.status_code < 400:
+                        if result.get("status") == "pending_confirmation":
+                            self.db.set_setting("cloud_waiting", json.dumps({**self._waiting(), task_id: idem}))
+                        if self._report(client, task_id, result):
                             summary["tasks"] += 1
                 self.last_sync_at = time.time()
                 self.last_error = None
                 self.last_auth_error = None
                 return summary
-        except (httpx.RequestError, CloudError, ValueError) as exc:
-            self.last_error = f"Mode connecté indisponible : {type(exc).__name__}: {exc}"
+        except httpx.TimeoutException:
+            self.last_error = "Le hub ne répond pas assez vite. Nouvel essai automatique."
+            return {"ok": False, "error": self.last_error}
+        except httpx.RequestError:
+            self.last_error = "Hub injoignable. Nouvel essai automatique."
+            return {"ok": False, "error": self.last_error}
+        except CloudError as exc:
+            self.last_error = f"Le hub a un problème : {exc}. Nouvel essai automatique."
+            return {"ok": False, "error": self.last_error}
+        except ValueError:
+            self.last_error = "Réponse illisible du hub : vérifie son adresse dans l'espace admin."
             return {"ok": False, "error": self.last_error}

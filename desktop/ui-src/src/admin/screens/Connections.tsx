@@ -39,8 +39,8 @@ function Hub({ status, onChange }: { status: ServicesStatusResponse; onChange: (
   return (
     <Card>
       <CardTitle
-        title="Hub Cloudflare"
-        subtitle="Facultatif. Relie ce PC à ton propre hub : il reçoit l’état et l’historique du PC, et peut lui envoyer des tâches."
+        title="Serveur Cloudflare (hub)"
+        subtitle="Facultatif. Relie ce PC à ton propre serveur : il reçoit l’état et l’historique du PC, et peut lui envoyer des tâches."
         action={<Badge tone={services.cloud_enabled ? 'success' : 'neutral'}>{services.cloud_enabled ? 'Activé' : 'Désactivé'}</Badge>}
       />
       <form
@@ -58,7 +58,7 @@ function Hub({ status, onChange }: { status: ServicesStatusResponse; onChange: (
       </form>
       <div className="space-y-4 mt-5">
         {secret('cloud.token', 'Jeton du hub', secrets.cloud_token_saved)}
-        {secret('cloud.hmac_secret', 'Secret de signature (HMAC)', secrets.cloud_hmac_saved)}
+        {secret('cloud.hmac_secret', 'Secret de signature', secrets.cloud_hmac_saved)}
       </div>
       <div className="mt-4">
         <SwitchRow title="J’accepte cette liaison avec ce hub"

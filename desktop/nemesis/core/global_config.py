@@ -118,6 +118,14 @@ class GlobalConfigStore:
     def mutate(self, mutator: Callable[[Dict[str, Any]], None]) -> Dict[str, Any]:
         """Charge, applique la mutation puis sauvegarde atomiquement. Retourne la config à jour."""
         with self._lock:
+            if self.path.is_file():
+                try:
+                    if not isinstance(json.loads(self.path.read_text(encoding="utf-8")), dict):
+                        self.backup_corrupt()
+                except ValueError:
+                    self.backup_corrupt()
+                except OSError as exc:  # Fichier occupé : ne surtout pas l'écraser avec des valeurs d'usine.
+                    raise ValueError("Configuration inaccessible pour l'instant. Réessaie dans un moment.") from exc
             cfg = self.load()
             mutator(cfg)
             self.save(cfg)

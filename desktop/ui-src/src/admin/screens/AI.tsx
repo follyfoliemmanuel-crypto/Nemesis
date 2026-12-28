@@ -76,7 +76,7 @@ function Provider({ info, onChange }: { info: ProviderAdminInfo; onChange: () =>
               <input className="input" type="number" min={5} max={300} value={timeout} onChange={(event) => setTimeoutValue(event.target.value)} />
             </Field>
           </div>
-          <Field label="Adresse du service">
+          <Field label="Adresse du service" hint={info.has_key ? 'Ta clé enregistrée sera envoyée à cette adresse. N’indique qu’un service de confiance.' : undefined}>
             <input className="input" value={url} onChange={(event) => setUrl(event.target.value)} />
           </Field>
           <div className="flex flex-wrap items-center gap-2">

@@ -201,9 +201,9 @@ export function SettingsPage() {
   }
 
   const eventOptions = [
-    { id: 'created', label: 'Fichier créé' },
-    { id: 'moved', label: 'Fichier déplacé' },
-    { id: 'modified', label: 'Fichier modifié' },
+    { id: 'created', label: 'Un fichier arrive' },
+    { id: 'moved', label: 'Un fichier est déplacé ou renommé' },
+    { id: 'modified', label: 'Un fichier est modifié' },
   ]
 
   return (
@@ -302,14 +302,14 @@ export function SettingsPage() {
                 onChange={setDetectDuplicates}
               />
               <SwitchRow
-                title="Simulation par défaut (aucun fichier déplacé)"
-                description="L'aperçu du tri reste toujours une simulation ; ce réglage s'applique aux appels sans mode explicite."
+                title="Simuler les demandes venues du serveur"
+                description="Concerne seulement le serveur Cloudflare, s'il est relié : ses demandes montrent le résultat sans déplacer de fichier, sauf s'il précise le contraire."
                 checked={dryRunDefault}
                 onChange={setDryRunDefault}
               />
             </div>
             <div className="mt-3">
-              <label className="label">Événements surveillés</label>
+              <label className="label">Ranger automatiquement quand</label>
               <div className="flex flex-wrap gap-2">
                 {eventOptions.map((event) => {
                   const active = events.includes(event.id)

@@ -44,6 +44,8 @@ ACTION_LABELS = {
     "notify": "Notification",
 }
 
+STATUS_LABELS = {"completed": "réussi", "failed": "échec"}
+
 SEVERITY = {"allowed": 0, "confirm": 1, "denied": 2}
 
 
@@ -97,7 +99,10 @@ class TaskExecutor:
             return {"task_id": task_id, "status": "rejected", "result": result}
 
         # 3. Préparation / validation des chemins
-        normalized, prep_error = self._preflight(action, payload)
+        try:
+            normalized, prep_error = self._preflight(action, payload)
+        except (OSError, RuntimeError, ValueError):
+            normalized, prep_error = payload, "Chemin de fichier ou de dossier invalide."
         if prep_error:
             result = {"error": prep_error}
             self.db.mark_processed(idempotency_key, task_id, action, "failed", result)
@@ -152,8 +157,12 @@ class TaskExecutor:
             result, status = {"error": f"Erreur interne : {exc}"}, "failed"
 
         self.db.mark_processed(idempotency_key, task_id, action, status, result)
-        level = "INFO" if status == "completed" else "WARNING"
-        self.db.add_log(level, f"task_{action}", f"{ACTION_LABELS.get(action, action)} ({status})", result)
+        errors = result.get("errors") if isinstance(result.get("errors"), list) else []
+        level = "INFO" if status == "completed" and not errors else "WARNING"
+        label = STATUS_LABELS.get(status, status)
+        if status == "completed" and errors:
+            label = f"réussi en partie, {len(errors)} fichier(s) laissé(s) de côté"
+        self.db.add_log(level, f"task_{action}", f"{ACTION_LABELS.get(action, action)} ({label})", result)
         return {"task_id": task_id, "status": status, "result": result}
 
     # ------------------------------------------------------------------ helpers
@@ -248,6 +257,12 @@ class TaskExecutor:
                 if not is_safe_path(dest_path, scope_roots):
                     return normalized, f"Destination hors du périmètre autorisé : {dest_path}"
                 normalized["destination_folder"] = str(dest_path)
+            base = payload.get("base_folder")
+            if base:
+                base_path = Path(str(base)).expanduser().resolve()
+                if not is_safe_path(base_path, self._move_scope_roots()):
+                    return normalized, f"Destination hors du périmètre autorisé : {base_path}"
+                normalized["base_folder"] = str(base_path)
             normalized["file_path"] = str(target)
             return normalized, None
 
@@ -289,8 +304,9 @@ class TaskExecutor:
             if not moves:
                 return normalized, f"Aucun déplacement actif pour le lot '{batch_id}'."
             for move in moves:
+                # Le fichier peut être allé dans un « autre dossier autorisé » : il doit pouvoir en revenir.
                 if not is_safe_path(Path(move["source_path"]), self.allowed_roots) or not is_safe_path(
-                    Path(move["dest_path"]), self.allowed_roots
+                    Path(move["dest_path"]), self._move_scope_roots()
                 ):
                     return normalized, "Le lot contient des chemins hors du périmètre autorisé."
             normalized["batch_id"] = str(batch_id)
@@ -329,7 +345,7 @@ class TaskExecutor:
                 else:
                     caps.append(("files.move", target))
             else:
-                caps.append(("files.move", target))
+                caps.append(("files.move", Path(payload.get("base_folder") or target)))
             return caps
         if action == "move_file":
             return [
@@ -403,9 +419,8 @@ class TaskExecutor:
         if action == "notify":
             message = str(payload.get("message") or "Notification NEMESIS")
             self.db.add_log("INFO", "notification", message, {"rule_id": rule_id})
-            if self.notifier is not None:
-                self.notifier("NEMESIS", message)
-            return {"message": message, "notified": True}, "completed"
+            shown = bool(self.notifier("NEMESIS", message)) if self.notifier is not None else False
+            return {"message": message, "notified": shown}, "completed"
 
         if action == "scan_folder":
             target = Path(payload["folder"])
@@ -454,8 +469,10 @@ class TaskExecutor:
             action_cfg = {
                 "base_folder": payload.get("base_folder") or str(target.parent),
                 "destination_folder": payload.get("destination_folder"),
-                "clean_names": bool(payload.get("clean_names", True)),
-                "detect_duplicates": bool(payload.get("detect_duplicates", True)),
+                "clean_names": bool(payload.get("clean_names", self.config.get("clean_names", True))),
+                "detect_duplicates": bool(
+                    payload.get("detect_duplicates", self.config.get("detect_duplicates", True))
+                ),
                 "isolate_duplicates": bool(payload.get("isolate_duplicates", True)),
             }
             result = organize_single_file(
@@ -495,7 +512,7 @@ class TaskExecutor:
                 Path(payload["file_path"]),
                 self.db,
                 new_name=payload.get("new_name"),
-                clean_names=bool(payload.get("clean_names", True)),
+                clean_names=bool(payload.get("clean_names", self.config.get("clean_names", True))),
                 pattern=payload.get("pattern"),
                 dry_run=bool(payload.get("dry_run", False)),
             )

@@ -107,6 +107,8 @@ export interface PermissionRow {
   /** Limite fixée par l'administrateur, ou null s'il n'en a pas fixé. */
   ceiling: PermissionMode | null
   effective_mode: PermissionMode
+  /** Autorisé ou refusé seulement : « Demander » n'existe pas pour cette permission. */
+  on_off: boolean
 }
 
 export interface PermissionEvent {

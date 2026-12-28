@@ -3,6 +3,9 @@ from __future__ import annotations
 import hashlib
 import re
 import shutil
+import sqlite3
+import threading
+import time
 import uuid
 from datetime import datetime
 from pathlib import Path
@@ -116,6 +119,39 @@ def _write_markdown_report(
     return report_path
 
 
+_OWN_MOVE_SECONDS = 15.0
+_own_moves: Dict[str, float] = {}
+_own_moves_lock = threading.Lock()
+
+
+def _mark_own_move(path: Path) -> None:
+    now = time.monotonic()
+    with _own_moves_lock:
+        for key in [k for k, at in _own_moves.items() if now - at > _OWN_MOVE_SECONDS]:
+            _own_moves.pop(key, None)
+        _own_moves[str(path).lower()] = now
+
+
+def is_own_move(path: Path) -> bool:
+    """Vrai si NEMESIS vient de renommer ou de remettre en place ce fichier : rien ne doit repartir."""
+    with _own_moves_lock:
+        at = _own_moves.get(str(path).lower())
+    return at is not None and time.monotonic() - at <= _OWN_MOVE_SECONDS
+
+
+def _move_and_record(db: LocalDatabase, batch_id: str, source: Path, dest: Path, file_hash: str) -> None:
+    """Déplace un fichier et l'inscrit dans l'historique. Sans inscription possible, il est remis en place."""
+    if dest.parent == source.parent:  # Un renommage ne doit pas relancer la règle qui vient de le faire.
+        _mark_own_move(dest)
+    shutil.move(str(source), str(dest))
+    try:
+        db.record_file_move(batch_id, str(source), str(dest), file_hash)
+    except sqlite3.Error as exc:
+        _mark_own_move(source)
+        shutil.move(str(dest), str(source))
+        raise OSError("historique indisponible, fichier remis en place") from exc
+
+
 def sort_folder(
     target_dir: Path,
     categories: Dict[str, List[str]],
@@ -190,8 +226,7 @@ def sort_folder(
         try:
             dest_dir.mkdir(exist_ok=True)
             dest_path = resolve_unique_destination(dest_dir, proposed_name)
-            shutil.move(str(item), str(dest_path))
-            db.record_file_move(batch_id, str(item), str(dest_path), file_hash)
+            _move_and_record(db, batch_id, item, dest_path, file_hash)
             moved_count += 1
             seen_in_batch.add(file_hash)
             operations.append(
@@ -210,7 +245,7 @@ def sort_folder(
             errors.append(f"{item.name}: échec du déplacement ({exc})")
 
     report_path = _write_markdown_report(reports_dir, batch_id, target_dir, dry_run, operations, errors)
-    return {
+    result: Dict[str, Any] = {
         "batch_id": batch_id,
         "folder": str(target_dir),
         "dry_run": dry_run,
@@ -223,6 +258,9 @@ def sort_folder(
         "report_path": str(report_path),
         "operations": operations,
     }
+    if errors and not operations:
+        result["error"] = f"Aucun fichier classé. {errors[0]}"
+    return result
 
 
 def organize_single_file(
@@ -283,8 +321,7 @@ def organize_single_file(
     try:
         dest_dir.mkdir(parents=True, exist_ok=True)
         dest_path = resolve_unique_destination(dest_dir, proposed_name)
-        shutil.move(str(file_path), str(dest_path))
-        db.record_file_move(batch_id, str(file_path), str(dest_path), file_hash)
+        _move_and_record(db, batch_id, file_path, dest_path, file_hash)
     except OSError as exc:
         return {"error": f"Échec du déplacement : {exc}"}
 
@@ -359,8 +396,7 @@ def rename_single_file(
     batch_id = f"rename-{uuid.uuid4().hex[:10]}"
     try:
         file_hash = compute_sha256(file_path)
-        shutil.move(str(file_path), str(dest_path))
-        db.record_file_move(batch_id, str(file_path), str(dest_path), file_hash)
+        _move_and_record(db, batch_id, file_path, dest_path, file_hash)
     except OSError as exc:
         return {"error": f"Échec du renommage : {exc}"}
     return {
@@ -397,16 +433,24 @@ def undo_sort_batch(batch_id: Optional[str], db: LocalDatabase) -> Dict[str, Any
             errors.append(f"Conflit à la restauration (fichier déjà présent) : {src.name}")
             continue
         try:
+            if move.get("file_hash") and compute_sha256(dest) != move["file_hash"]:
+                skipped += 1
+                errors.append(f"Fichier modifié ou remplacé depuis, laissé en place : {dest.name}")
+                continue
             src.parent.mkdir(parents=True, exist_ok=True)
+            _mark_own_move(src)
             shutil.move(str(dest), str(src))
             db.mark_move_undone(move["id"])
             restored += 1
         except OSError as exc:
             errors.append(f"Erreur restauration {dest.name}: {exc}")
 
-    return {
+    result: Dict[str, Any] = {
         "batch_id": target_batch,
         "restored_count": restored,
         "skipped_count": skipped,
         "errors": errors,
     }
+    if errors and not restored:
+        result["error"] = f"Aucun fichier remis en place. {errors[0]}"
+    return result

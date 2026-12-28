@@ -60,7 +60,7 @@ export function PermissionsPage() {
     setBusy(cap)
     try {
       await call('set_permission', cap, mode, scopes)
-      notify('success', `Permission « ${cap} » : ${MODE_LABELS[mode].toLowerCase()}.`)
+      notify('success', `« ${permissions.find((p) => p.capability === cap)?.label ?? cap} » : ${MODE_LABELS[mode].toLowerCase()}.`)
       await refresh()
     } catch (e) {
       notify('error', errMessage(e))
@@ -188,7 +188,8 @@ export function PermissionsPage() {
             {(['allowed', 'confirm', 'denied'] as PermissionMode[]).map((mode) => {
               const active = perm.effective_mode === mode
               const overLimit = perm.ceiling !== null && MODE_ORDER.indexOf(mode) < MODE_ORDER.indexOf(perm.ceiling)
-              const disabled = isBusy || overLimit || (locked && mode !== 'denied')
+              const noQuestion = perm.on_off && mode === 'confirm'
+              const disabled = isBusy || overLimit || noQuestion || (locked && mode !== 'denied')
               const tone = MODE_TONES[mode]
               return (
                 <button
@@ -198,6 +199,8 @@ export function PermissionsPage() {
                   title={
                     locked && mode !== 'denied'
                       ? 'NEMESIS ne sait pas faire cette action. Elle reste refusée pour ta sécurité.'
+                      : noQuestion
+                        ? 'Ici, c’est oui ou non : NEMESIS n’a pas de moment où te poser la question.'
                       : overLimit
                         ? "L'administrateur de ce PC ne permet pas ce choix."
                         : undefined

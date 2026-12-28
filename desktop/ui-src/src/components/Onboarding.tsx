@@ -158,9 +158,9 @@ export function Onboarding() {
   }
 
   const eventOptions = [
-    { id: 'created', label: 'Fichier créé', hint: 'Nouveau fichier déposé ou copié' },
-    { id: 'moved', label: 'Fichier déplacé', hint: 'Fichier déplacé dans le dossier' },
-    { id: 'modified', label: 'Fichier modifié', hint: 'Contenu modifié (plus bruyant)' },
+    { id: 'created', label: 'Un fichier arrive', hint: 'Déposé, copié ou téléchargé' },
+    { id: 'moved', label: 'Un fichier est déplacé', hint: 'Ou renommé dans le dossier' },
+    { id: 'modified', label: 'Un fichier est modifié', hint: 'Se déclenche plus souvent' },
   ]
 
   const aiSummary = !configured
@@ -375,7 +375,7 @@ export function Onboarding() {
               </div>
 
               <div>
-                <label className="label">Événements déclenchant la surveillance</label>
+                <label className="label">Ranger automatiquement quand</label>
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                   {eventOptions.map((option) => {
                     const active = events.includes(option.id)

@@ -331,7 +331,7 @@ export function RuleEditor({ initial, folders, onSubmit, onCancel, submitLabel =
               <div className="flex flex-wrap gap-2 pt-1">
                 {[
                   { id: 'created', label: 'Fichier créé' },
-                  { id: 'moved', label: 'Fichier déplacé' },
+                  { id: 'moved', label: 'Fichier déplacé ou renommé' },
                   { id: 'modified', label: 'Fichier modifié' },
                 ].map((ev) => (
                   <button

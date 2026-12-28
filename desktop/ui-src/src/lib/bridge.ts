@@ -9,7 +9,8 @@ declare global {
 }
 
 export function bridgeAvailable(): boolean {
-  return Boolean(window.pywebview?.api)
+  // pywebview pose d'abord un objet vide, puis ses méthodes : sur un PC chargé, l'écart suffit à afficher une erreur.
+  return Object.keys(window.pywebview?.api ?? {}).length > 0
 }
 
 export async function waitForBridge(timeoutMs = 9000): Promise<boolean> {

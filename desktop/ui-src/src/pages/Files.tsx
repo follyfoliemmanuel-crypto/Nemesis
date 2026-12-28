@@ -147,7 +147,7 @@ export function FilesPage() {
   const organize = () => {
     if (!selectedFile) return
     void runSingle('org', 'Organisation du fichier', () =>
-      call('organize_file', selectedFile, destFolder || null, true, false)
+      call('organize_file', selectedFile, destFolder || null, null, false)
     )
   }
 

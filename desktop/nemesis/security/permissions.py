@@ -12,6 +12,8 @@ from nemesis.security.safety import is_safe_path
 MODES = ("allowed", "confirm", "denied")
 _MODE_RANK = {"allowed": 0, "confirm": 1, "denied": 2}
 LOCKED_CAPABILITIES = ("files.delete", "programs.execute")
+# Ces permissions s'appliquent sans moment où poser une question : autorisé ou refusé, rien entre les deux.
+ON_OFF_CAPABILITIES = ("files.watch", "system.settings", "system.autostart")
 
 CAPABILITIES: Dict[str, Dict[str, Any]] = {
     "files.read": {
@@ -61,7 +63,7 @@ CAPABILITIES: Dict[str, Dict[str, Any]] = {
     },
     "system.settings": {
         "label": "Modification des paramètres",
-        "description": "Modifier les préférences de NEMESIS.",
+        "description": "Modifier les réglages de NEMESIS : dossiers, tri, apparence, notifications.",
         "default": "allowed",
     },
     "system.autostart": {
@@ -146,6 +148,7 @@ class PermissionManager:
                     "default": meta["default"],
                     "implemented": cap not in ("files.delete", "programs.execute"),
                     "ceiling": ceiling,
+                    "on_off": cap in ON_OFF_CAPABILITIES,
                     "effective_mode": max((local, ceiling or local), key=_MODE_RANK.__getitem__),
                 }
             )
@@ -168,13 +171,17 @@ class PermissionManager:
             raise ValueError(
                 f"La permission '{capability}' reste interdite pour raisons de sécurité."
             )
+        if capability in ON_OFF_CAPABILITIES and mode == "confirm":
+            raise ValueError(f"« {self.label(capability)} » : choisis Autoriser ou Refuser.")
         ceiling = self._ceiling(capability)
         if ceiling is not None and _MODE_RANK[mode] < _MODE_RANK[ceiling]:
             raise ValueError(
                 f"La permission '{capability}' ne peut pas dépasser le plafond global ({ceiling})."
             )
+        if scopes is None:  # Non précisé : les dossiers déjà autorisés restent en place.
+            scopes = self._row(capability).get("scopes") or []
         clean_scopes: List[str] = []
-        for raw in scopes or []:
+        for raw in scopes:
             try:
                 clean_scopes.append(str(Path(str(raw)).expanduser().resolve()))
             except (OSError, RuntimeError):
@@ -301,10 +308,12 @@ class PermissionManager:
         if row["status"] != "pending":
             raise ValueError("Cette confirmation a déjà été traitée.")
         status = "approved" if approve else "denied"
-        self.db.execute(
-            "UPDATE pending_confirmations SET status = ?, resolved_at = ? WHERE id = ?",
+        changed = self.db.execute(
+            "UPDATE pending_confirmations SET status = ?, resolved_at = ? WHERE id = ? AND status = 'pending'",
             (status, _now_iso(), conf_id),
         )
+        if not changed:  # Deux clics en même temps : un seul compte.
+            raise ValueError("Cette confirmation a déjà été traitée.")
         self.record(row["capability"], "confirmation_resolved", status, {"id": conf_id, "kind": row["kind"]})
         row["status"] = status
         return row

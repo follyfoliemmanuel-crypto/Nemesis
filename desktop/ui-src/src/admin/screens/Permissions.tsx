@@ -43,11 +43,12 @@ export function PermissionsScreen() {
         <Loading error={error} onRetry={() => void reload()} />
       ) : (
         <>
+          {data.permissions.length === 0 && <Card>Aucun profil sur ce PC. Ouvre d’abord NEMESIS une fois : ses autorisations apparaîtront ici.</Card>}
           <Card>
             <div className="table-wrap">
               <table className="table">
                 <thead>
-                  <tr><th>Capacité</th><th>Choix de l’utilisateur</th><th>Ta limite</th><th>Appliqué</th></tr>
+                  <tr><th>Action</th><th>Choix de l’utilisateur</th><th>Ta limite</th><th>Appliqué</th></tr>
                 </thead>
                 <tbody>
                   {data.permissions.map((item) => (
@@ -75,7 +76,7 @@ export function PermissionsScreen() {
                             }}
                           >
                             <option value="">Aucune limite</option>
-                            {ORDER.filter((mode) => mode !== 'allowed').map((mode) => (
+                            {ORDER.filter((mode) => mode !== 'allowed' && !(item.on_off && mode === 'confirm')).map((mode) => (
                               <option key={mode} value={mode}>{mode === 'confirm' ? 'Toujours demander' : 'Refuser'}</option>
                             ))}
                             {item.ceiling === 'allowed' && <option value="allowed">Autorisé</option>}

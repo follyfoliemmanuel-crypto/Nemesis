@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import Any, Dict, Optional
 
-from nemesis.security.permissions import CAPABILITIES, LOCKED_CAPABILITIES, MODES
+from nemesis.security.permissions import CAPABILITIES, LOCKED_CAPABILITIES, MODES, ON_OFF_CAPABILITIES
 
 # NEMESIS ADMIN est réservé au propriétaire unique de l'installation.
 ROLES = ("owner",)
@@ -57,9 +57,11 @@ def validate_ceiling(capability: str, mode: str) -> None:
     if capability not in CAPABILITIES:
         raise ValueError(f"Permission inconnue : {capability}")
     if mode not in MODES:
-        raise ValueError(f"Niveau de plafond invalide : {mode}")
+        raise ValueError(f"Limite invalide : {mode}")
     if capability in LOCKED_CAPABILITIES and mode != "denied":
-        raise ValueError(f"La capacité '{capability}' reste verrouillée en denied.")
+        raise ValueError(f"« {CAPABILITIES[capability]['label']} » reste toujours refusé.")
+    if capability in ON_OFF_CAPABILITIES and mode == "confirm":
+        raise ValueError("Cette permission est autorisée ou refusée : « Toujours demander » n'existe pas ici.")
 
 
 def most_restrictive(first: Optional[str], second: Optional[str]) -> str:

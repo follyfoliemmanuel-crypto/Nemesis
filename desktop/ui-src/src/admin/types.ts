@@ -89,6 +89,8 @@ export interface ProfilePermission {
   ceiling: PermissionMode | null
   effective_mode: PermissionMode
   locked: boolean
+  /** Autorisé ou refusé seulement : « Demander » n'existe pas pour cette permission. */
+  on_off: boolean
 }
 
 export interface ProviderAdminInfo {

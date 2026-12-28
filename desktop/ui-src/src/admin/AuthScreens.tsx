@@ -111,14 +111,14 @@ export function EnrollmentBundleView({
       </div>
 
       <Alert tone="warning" title="Affiché une seule fois">
-        Le secret TOTP et les codes de récupération ne seront plus jamais affichés. Garde-les maintenant dans un endroit sûr
-        (gestionnaire de mots de passe ou papier gardé hors ligne). NEMESIS n'en garde aucune copie lisible.
+        Cette clé et ces codes de récupération ne seront plus jamais affichés. Garde-les maintenant dans un endroit sûr :
+        un gestionnaire de mots de passe, ou une feuille de papier rangée.
       </Alert>
 
       <div className="mt-4 space-y-4">
         <div>
           <div className="label flex items-center justify-between gap-2">
-            <span>Secret TOTP (saisie manuelle)</span>
+            <span>Clé à saisir dans ton application</span>
             <button
               type="button"
               className="btn btn-ghost btn-sm"
@@ -131,16 +131,16 @@ export function EnrollmentBundleView({
         </div>
 
         <div>
-          <div className="label">URI otpauth (pour un QR code ou un import)</div>
+          <div className="label">Lien d'import (si ton application sait l'ouvrir)</div>
           <CodeBlock className="select-all break-all whitespace-pre-wrap">{bundle.totp_uri}</CodeBlock>
           <div className="hint mt-1.5">
-            Algorithme : {bundle.totp_algorithm || 'SHA1'} · {bundle.totp_digits || 6} chiffres · {bundle.totp_period || 30} secondes.
-            Ajoute ce compte dans une application TOTP compatible (Google Authenticator, Aegis, Bitwarden, etc.).
+            Ajoute ce compte dans une application qui donne des codes à 6 chiffres : Google Authenticator, Aegis, Bitwarden…
+            Réglages si elle les demande : {bundle.totp_algorithm || 'SHA1'}, {bundle.totp_digits || 6} chiffres, {bundle.totp_period || 30} secondes.
           </div>
         </div>
 
         <div>
-          <div className="label">Codes de récupération à usage unique</div>
+          <div className="label">Codes de récupération</div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
             {bundle.recovery_codes.map((item, index) => (
               <div
@@ -153,21 +153,21 @@ export function EnrollmentBundleView({
             ))}
           </div>
           <div className="hint mt-1.5">
-            Chaque code permet une seule récupération d'urgence (réinitialisation du mot de passe et du TOTP). Utiliser un code révoque tous les autres.
+            Ils servent si tu perds ton mot de passe ou ton téléphone. Un code ne marche qu'une fois, et l'utiliser annule tous les autres.
           </div>
         </div>
 
         <label className="flex items-start gap-2.5 rounded-xl px-3.5 py-3 cursor-pointer text-[12px]" style={{ background: 'var(--bg-elevated)', border: '1px solid var(--border-subtle)', color: 'var(--text-secondary)' }}>
           <input type="checkbox" className="mt-0.5" checked={saved} onChange={(event) => setSaved(event.target.checked)} />
           <span>
-            J'ai enregistré le secret TOTP dans mon application d'authentification et conservé mes codes de récupération. Je comprends
-            que sans eux, l'accès ADMIN ne pourra pas être récupéré.
+            J'ai ajouté la clé dans mon application et gardé mes codes de récupération. Je comprends que sans eux, l'accès à
+            l'espace admin ne pourra pas être récupéré.
           </span>
         </label>
 
         {saved && (
           <div className="space-y-3">
-            <Field label="Code actuel (6 chiffres)" hint="Saisis le code affiché par ton application pour confirmer l'enrôlement.">
+            <Field label="Code actuel (6 chiffres)" hint="Saisis le code affiché par ton application.">
               <input
                 className="input font-mono-code text-[16px] tracking-[0.35em]"
                 value={code}
@@ -201,7 +201,7 @@ export function EnrollmentScreen({ onEnrolled }: { onEnrolled: () => void }) {
   const submit = async () => {
     setError(null)
     if (!username.trim()) {
-      setError("Indique un nom d'utilisateur pour le propriétaire.")
+      setError("Indique un nom d'utilisateur.")
       return
     }
     if (password.length < 12) {
@@ -227,12 +227,12 @@ export function EnrollmentScreen({ onEnrolled }: { onEnrolled: () => void }) {
 
   if (bundle) {
     return (
-      <AuthLayout title="Espace admin" subtitle="Enrôlement du propriétaire — double authentification">
+      <AuthLayout title="Espace admin" subtitle="Création du compte admin — étape 2 sur 2">
         <EnrollmentBundleView
           bundle={bundle}
-          title="Configurer ton application d'authentification"
-          intro="Scanne ou saisis le secret ci-dessous, puis confirme avec le premier code TOTP pour finaliser la création du propriétaire unique."
-          confirmLabel="Confirmer l'enrôlement"
+          title="Ajouter NEMESIS à ton application de codes"
+          intro="Copie la clé ci-dessous dans ton application, puis tape le code à 6 chiffres qu'elle affiche."
+          confirmLabel="Terminer la création"
           onConfirmed={onEnrolled}
         />
       </AuthLayout>
@@ -240,24 +240,24 @@ export function EnrollmentScreen({ onEnrolled }: { onEnrolled: () => void }) {
   }
 
   return (
-    <AuthLayout title="Espace admin" subtitle="Premier démarrage — création du propriétaire unique">
+    <AuthLayout title="Espace admin" subtitle="Création du compte admin — étape 1 sur 2">
       <Card className="p-5 md:p-6">
         <div className="flex items-start gap-3 mb-4">
           <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl" style={{ background: 'var(--accent-soft)', color: 'var(--accent)' }}>
             <ShieldCheck size={19} />
           </span>
           <div>
-            <h2 className="text-[16px] font-bold" style={{ color: 'var(--text-primary)' }}>Créer le propriétaire de l'installation</h2>
+            <h2 className="text-[16px] font-bold" style={{ color: 'var(--text-primary)' }}>Créer le compte admin</h2>
             <p className="text-[12.5px] mt-1 leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
-              L’espace admin est réservé à une seule personne : toi. L’application NEMESIS reste sans compte ni mot de passe. Un nouveau couple
-              mot de passe + TOTP sera exigé après 120 secondes pour les opérations sensibles.
+              L’espace admin est réservé à une seule personne : toi. L’application NEMESIS, elle, reste sans compte ni mot de passe.
+              Pour les réglages sensibles, ton mot de passe et ton code te seront redemandés.
             </p>
           </div>
         </div>
 
         <Alert tone="info" title="Mot de passe administrateur">
-          12 caractères minimum. Évite les mots de passe courants, ton nom d'utilisateur ou des suites simples. Le mot de passe
-          n'est jamais stocké en clair (dérivation scrypt + sel).
+          12 caractères minimum. Évite les mots de passe courants, ton nom d'utilisateur ou des suites simples. NEMESIS ne
+          garde jamais ton mot de passe lisible.
         </Alert>
 
         <div className="space-y-3 mt-4">
@@ -300,9 +300,9 @@ export function EnrollmentScreen({ onEnrolled }: { onEnrolled: () => void }) {
               onKeyDown={(event) => { if (event.key === 'Enter') void submit() }}
             />
           </Field>
-          {error && <Alert tone="danger" title="Enrôlement impossible">{error}</Alert>}
+          {error && <Alert tone="danger" title="Création impossible">{error}</Alert>}
           <Button variant="primary" icon={KeyRound} loading={busy} onClick={() => void submit()}>
-            Générer le secret TOTP et les codes de récupération
+            Continuer
           </Button>
         </div>
       </Card>
@@ -350,16 +350,16 @@ export function LoginScreen({
   }
 
   return (
-    <AuthLayout title="Espace admin" subtitle="Connexion du propriétaire — mot de passe et code à 6 chiffres">
+    <AuthLayout title="Espace admin" subtitle="Connexion avec ton mot de passe et ton code à 6 chiffres">
       <Card className="p-5 md:p-6">
         <div className="flex items-start gap-3 mb-4">
           <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl" style={{ background: 'var(--accent-soft)', color: 'var(--accent)' }}>
             <Lock size={19} />
           </span>
           <div>
-            <h2 className="text-[16px] font-bold" style={{ color: 'var(--text-primary)' }}>Authentification renforcée</h2>
+            <h2 className="text-[16px] font-bold" style={{ color: 'var(--text-primary)' }}>Se connecter</h2>
             <p className="text-[12.5px] mt-1 leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
-              Cet espace est privé. Les tentatives répétées sont verrouillées temporairement.
+              Cet espace est privé. Après plusieurs erreurs, la connexion est bloquée quelques minutes.
             </p>
           </div>
         </div>
@@ -449,12 +449,12 @@ export function RecoverScreen({ onDone, onBack }: { onDone: (username: string) =
 
   if (bundle) {
     return (
-      <AuthLayout title="Espace admin" subtitle="Récupération — nouvel enrôlement TOTP">
+      <AuthLayout title="Espace admin" subtitle="Récupération — nouvelle clé pour ton application">
         <EnrollmentBundleView
           bundle={bundle}
-          title="Nouveau secret TOTP après récupération"
-          intro="Le code de récupération a été consommé, tous les autres codes et toutes les sessions ont été révoqués. Enregistre le nouveau secret TOTP et les nouveaux codes, puis confirme avec un code TOTP."
-          confirmLabel="Confirmer le nouvel enrôlement"
+          title="Ajouter la nouvelle clé à ton application"
+          intro="L'ancienne clé et les anciens codes ne marchent plus. Enregistre les nouveaux, puis tape le code à 6 chiffres affiché par ton application."
+          confirmLabel="Terminer la récupération"
           onConfirmed={() => onDone(username)}
         />
       </AuthLayout>
@@ -462,7 +462,7 @@ export function RecoverScreen({ onDone, onBack }: { onDone: (username: string) =
   }
 
   return (
-    <AuthLayout title="Espace admin" subtitle="Récupération d'urgence par code à usage unique">
+    <AuthLayout title="Espace admin" subtitle="Mot de passe ou téléphone perdu">
       <Card className="p-5 md:p-6">
         <div className="flex items-start gap-3 mb-4">
           <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl" style={{ background: 'var(--warning-soft)', color: 'var(--warning)' }}>
@@ -471,8 +471,8 @@ export function RecoverScreen({ onDone, onBack }: { onDone: (username: string) =
           <div>
             <h2 className="text-[16px] font-bold" style={{ color: 'var(--text-primary)' }}>Utiliser un code de récupération</h2>
             <p className="text-[12.5px] mt-1 leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
-              Le code est à usage unique. En cas de succès, le mot de passe est remplacé, un nouveau secret TOTP est généré et toutes les
-              sessions ADMIN sont révoquées. Les autres codes de récupération deviennent inutilisables.
+              Le code ne marche qu'une fois. Il remplace ton mot de passe, te donne une nouvelle clé pour ton application et de
+              nouveaux codes de récupération. Les anciens ne marcheront plus.
             </p>
           </div>
         </div>
@@ -509,7 +509,7 @@ export function RecoverScreen({ onDone, onBack }: { onDone: (username: string) =
           {error && <Alert tone="danger" title="Récupération impossible">{error}</Alert>}
           <div className="flex flex-wrap gap-2">
             <Button variant="primary" icon={KeyRound} loading={busy} onClick={() => void submit()}>
-              Réinitialiser et générer un nouveau TOTP
+              Remplacer mon mot de passe
             </Button>
             <Button variant="ghost" icon={ArrowLeft} onClick={onBack} disabled={busy}>
               Retour à la connexion
@@ -561,8 +561,8 @@ export function ReauthModal({
 
   return (
     <Modal
-      title="Réauthentification requise"
-      subtitle={`Opération sensible : confirme à nouveau ton mot de passe et ton code à 6 chiffres. La confirmation reste valable ${windowSeconds} secondes.`}
+      title="Confirme que c’est toi"
+      subtitle={`Ce réglage est sensible : redonne ton mot de passe et ton code à 6 chiffres. C’est valable ${windowSeconds} secondes.`}
       onClose={busy ? () => undefined : onClose}
       size="sm"
       footer={
@@ -575,10 +575,6 @@ export function ReauthModal({
       }
     >
       <div className="space-y-3">
-        <Alert tone="info" title="Sécurité renforcée">
-          Les capacités sensibles (profils, permissions/plafonds, IA, services, secrets, base de données, paramètres globaux, mises à
-          jour) exigent une authentification récente (mot de passe + TOTP), vérifiée côté Python.
-        </Alert>
         <Field label="Mot de passe administrateur">
           <input
             className="input"
@@ -600,7 +596,7 @@ export function ReauthModal({
             onKeyDown={(event) => { if (event.key === 'Enter') void submit() }}
           />
         </Field>
-        {error && <Alert tone="danger" title="Réauthentification refusée">{error}</Alert>}
+        {error && <Alert tone="danger" title="Confirmation refusée">{error}</Alert>}
       </div>
     </Modal>
   )
@@ -653,7 +649,7 @@ export function ChangePasswordModal({
   return (
     <Modal
       title="Changer le mot de passe administrateur"
-      subtitle="Après le changement, toutes les sessions ADMIN sont révoquées : tu devras te reconnecter avec le nouveau mot de passe."
+      subtitle="Ensuite, tu devras te reconnecter avec le nouveau mot de passe."
       onClose={busy ? () => undefined : onClose}
       size="sm"
       footer={
@@ -719,9 +715,9 @@ export function AdminBridgeProblem({ message, onRetry }: { message: string; onRe
             <AlertTriangle size={22} />
           </span>
           <div>
-            <h1 className="text-[17px] font-bold" style={{ color: 'var(--text-primary)' }}>Interface ADMIN non connectée</h1>
+            <h1 className="text-[17px] font-bold" style={{ color: 'var(--text-primary)' }}>Espace admin indisponible</h1>
             <p className="text-[12px]" style={{ color: 'var(--text-secondary)' }}>
-              Cette page doit être ouverte par NEMESIS en mode ADMIN (pont pywebview ADMIN uniquement).
+              Ouvre-le depuis NEMESIS : Réglages, puis Espace admin.
             </p>
           </div>
         </div>

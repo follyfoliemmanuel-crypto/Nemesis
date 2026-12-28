@@ -64,6 +64,20 @@ class UiContractTests(unittest.TestCase):
         bad = [p.name for p in SRC.rglob("*.ts*") if pattern.search(p.read_text(encoding="utf-8"))]
         self.assertEqual([], bad)
 
+    def test_audit_actions_have_a_plain_name(self) -> None:
+        """Le journal admin parle français : aucune action ne s'affiche sous son code interne."""
+        kernel = SRC.parent.parent / "nemesis"
+        code = "".join((kernel / name).read_text(encoding="utf-8") for name in ("admin/service.py", "identity/auth.py"))
+        actions = set(re.findall(r'"((?:owner|auth)\.[a-z_]+|admin\.[a-z]+_[a-z_]+)"', code))
+        journal = (SRC / "admin" / "screens" / "Journal.tsx").read_text(encoding="utf-8")
+        self.assertGreater(len(actions), 25)
+        self.assertEqual([], sorted(a for a in actions if f"'{a}':" not in journal))
+
+    def test_interface_waits_for_a_filled_bridge(self) -> None:
+        """pywebview crée d'abord un pont vide : le croire prêt affichait « Méthode du noyau indisponible »."""
+        bridge = (SRC / "lib" / "bridge.ts").read_text(encoding="utf-8")
+        self.assertIn("Object.keys(window.pywebview?.api ?? {}).length > 0", bridge)
+
 
 if __name__ == "__main__":
     unittest.main()

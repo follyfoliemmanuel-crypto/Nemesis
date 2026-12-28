@@ -38,22 +38,23 @@ from nemesis.security.permissions import (
     CAPABILITIES,
     LOCKED_CAPABILITIES,
     MODES,
+    ON_OFF_CAPABILITIES,
     PermissionManager,
 )
 
 # Registre honnête des 11 modules du cahier des charges (socle Lot 3 ; application CORE au Lot 5).
 MODULES_REGISTRY: List[Dict[str, str]] = [
-    {"id": "core", "name": "NEMESIS CORE", "status": "partiel", "description": "Identité admin, plafonds, profils locaux, runtime, migration, ponts."},
-    {"id": "windows_control", "name": "Windows Control", "status": "partiel", "description": "Fichiers uniquement (tri, renommage, déplacement, undo, doublons)."},
-    {"id": "document_manager", "name": "Document Manager", "status": "partiel", "description": "PDF + Excel ; Word, texte, métadonnées, recherche, OCR, conversions non commencés."},
-    {"id": "pc_monitor", "name": "PC Monitor", "status": "non_commence", "description": "CPU, RAM, stockage, processus, démarrage, alertes, rapports non commencés."},
-    {"id": "automation_engine", "name": "Automation Engine", "status": "partiel", "description": "Règles, cron, watchdog, idempotence ; branches, séquences, reprise non commencées."},
-    {"id": "web_navigator", "name": "Web Navigator", "status": "non_commence", "description": "Recherche, lecture de pages, formulaires encadrés non commencés."},
-    {"id": "dev_assistant", "name": "Dev Assistant", "status": "non_commence", "description": "Inspection de projet et diagnostic de code non commencés."},
-    {"id": "memory_engine", "name": "Memory Engine", "status": "partiel", "description": "Mémoire de conversation IA par profil, effacement ; recherche/édition non commencées."},
-    {"id": "media_manager", "name": "Media Manager", "status": "non_commence", "description": "Images, audio, vidéo non commencés."},
-    {"id": "extension_manager", "name": "Extension Manager", "status": "socle", "description": "Registre d'extensions seulement (runtime isolé et signature = Phase 15)."},
-    {"id": "security_manager", "name": "Permission & Security Manager", "status": "partiel", "description": "3 états, scopes, plafonds globaux, identité admin, sessions, audit ; révocation temporaire à compléter."},
+    {"id": "core", "name": "Cœur de NEMESIS", "status": "partiel", "description": "Compte admin, limites, profils et stockage des données."},
+    {"id": "windows_control", "name": "Fichiers", "status": "partiel", "description": "Classer, renommer, déplacer, trouver les doublons et annuler. Pas d'autre action sur Windows."},
+    {"id": "document_manager", "name": "Documents", "status": "partiel", "description": "Analyse des PDF et des fichiers Excel. Word, recherche et conversion : pas encore."},
+    {"id": "pc_monitor", "name": "Santé du PC", "status": "non_commence", "description": "Processeur, mémoire, espace disque et alertes."},
+    {"id": "automation_engine", "name": "Automatisations", "status": "partiel", "description": "Règles lancées à la main, à heure fixe ou à l'arrivée d'un fichier. Enchaîner plusieurs actions : pas encore."},
+    {"id": "web_navigator", "name": "Navigation web", "status": "non_commence", "description": "Rechercher et lire des pages, remplir des formulaires."},
+    {"id": "dev_assistant", "name": "Aide au développement", "status": "non_commence", "description": "Examiner un projet et trouver les erreurs dans du code."},
+    {"id": "memory_engine", "name": "Mémoire de l'IA", "status": "partiel", "description": "Garder ou effacer les conversations de chaque profil. Rechercher et modifier : pas encore."},
+    {"id": "media_manager", "name": "Médias", "status": "non_commence", "description": "Images, sons et vidéos."},
+    {"id": "extension_manager", "name": "Extensions", "status": "socle", "description": "La place est prévue, mais aucune extension ne peut encore être installée."},
+    {"id": "security_manager", "name": "Autorisations et sécurité", "status": "partiel", "description": "Autoriser, demander ou refuser, limites de l'admin, connexion protégée et journal. Autorisation temporaire : pas encore."},
 ]
 
 _UNAVAILABLE = "{} n'est pas encore disponible : ce réglage n'aurait aucun effet."
@@ -118,12 +119,12 @@ def _validate_hub_url(raw: Any) -> str:
     if not clean:
         return ""
     if len(clean) > 300:
-        raise ValueError("URL du hub trop longue.")
+        raise ValueError("Adresse du hub trop longue.")
     parsed = urlparse(clean)
     if parsed.scheme not in ("http", "https") or not parsed.hostname:
-        raise ValueError("URL du hub invalide (http(s) attendu).")
+        raise ValueError("Adresse du hub invalide : elle doit commencer par https://.")
     if parsed.username or parsed.password:
-        raise ValueError("L'URL du hub ne doit pas contenir d'identifiants.")
+        raise ValueError("L'adresse du hub ne doit pas contenir de nom d'utilisateur ni de mot de passe.")
     if parsed.scheme == "http" and parsed.hostname not in ("localhost", "127.0.0.1"):
         raise ValueError("L'adresse du hub doit commencer par https:// pour protéger ton jeton.")
     return clean
@@ -281,6 +282,7 @@ class AdminService:
                     "ceiling": ceiling,
                     "effective_mode": effective_mode(local["mode"], ceiling),
                     "locked": cap in LOCKED_CAPABILITIES,
+                    "on_off": cap in ON_OFF_CAPABILITIES,
                 }
             )
         folders: List[str] = []
@@ -320,21 +322,21 @@ class AdminService:
         if mode not in MODES:
             raise ValueError(f"Niveau de permission invalide : {mode}")
         if capability in LOCKED_CAPABILITIES and mode != "denied":
-            raise ValueError(f"La permission '{capability}' reste verrouillée en denied.")
+            raise ValueError(f"« {CAPABILITIES[capability]['label']} » reste toujours refusé.")
         ceilings = self.auth.ceilings_map()
         ceiling = ceilings.get(capability)
         rank = {"allowed": 0, "confirm": 1, "denied": 2}
         if ceiling is not None:
             if ceiling not in rank or mode not in rank or rank[mode] < rank[ceiling]:
-                raise ValueError(f"La permission '{capability}' ne peut pas dépasser le plafond global ({ceiling}).")
+                raise ValueError(f"« {CAPABILITIES[capability]['label']} » ne peut pas dépasser la limite fixée par l'administrateur.")
         if scopes is not None and not isinstance(scopes, (list, tuple)):
-            raise ValueError("Portées invalides.")
+            raise ValueError("Liste de dossiers invalide.")
         db_path = base / "data" / "nemesis.db"
         db_path.parent.mkdir(parents=True, exist_ok=True)
         db = LocalDatabase(db_path)
         try:
             manager = PermissionManager(db, {}, ceilings_provider=self.core.ceilings_provider)
-            manager.set(capability, mode, [str(s) for s in (scopes or [])])
+            manager.set(capability, mode, None if scopes is None else [str(s) for s in scopes])
         finally:
             db.close()
         self._audit(
@@ -375,7 +377,7 @@ class AdminService:
         scopes: Optional[List[str]] = None,
     ) -> Dict[str, Any]:
         if scopes is not None and not isinstance(scopes, (list, tuple)):
-            raise ValueError("Portées invalides.")
+            raise ValueError("Liste de dossiers invalide.")
         result = self.auth.set_permission_ceiling(token, str(capability or ""), str(mode or ""), list(scopes or []))
         self.core.refresh_ceilings()
         return {"ok": True, "ceilings": result["ceilings"]}
@@ -393,7 +395,7 @@ class AdminService:
     def ai_update_provider(self, token: str, provider: str, data: Dict[str, Any]) -> Dict[str, Any]:
         ctx = self.require(token, "admin.ai")
         if not isinstance(data, dict):
-            raise ValueError("Paramètres fournisseur invalides.")
+            raise ValueError("Réglages du fournisseur invalides.")
         allowed = {"enabled", "model", "models", "base_url", "ollama_url", "timeout_seconds"}
         unknown = sorted(set(data.keys()) - allowed)
         if unknown:
@@ -401,7 +403,7 @@ class AdminService:
         kwargs: Dict[str, Any] = {}
         if "enabled" in data:
             if not isinstance(data["enabled"], bool):
-                raise ValueError("Le champ enabled doit être un booléen.")
+                raise ValueError("Réglage « Activé » invalide.")
             kwargs["enabled"] = data["enabled"]
         if "model" in data:
             if not isinstance(data["model"], str):
@@ -415,14 +417,14 @@ class AdminService:
         for key in ("base_url", "ollama_url"):
             if key in data:
                 if not isinstance(data[key], str):
-                    raise ValueError("URL invalide.")
+                    raise ValueError("Adresse du service invalide.")
                 if key == "ollama_url" and str(provider or "").strip().lower() != "ollama":
-                    raise ValueError("ollama_url ne s'applique qu'au fournisseur Ollama.")
+                    raise ValueError("Cette adresse ne concerne qu'Ollama.")
                 kwargs[key] = data[key]
         if "timeout_seconds" in data:
             value = data["timeout_seconds"]
             if isinstance(value, bool) or not isinstance(value, int):
-                raise ValueError("Délai invalide (entier entre 5 et 300 secondes).")
+                raise ValueError("Délai invalide : choisis entre 5 et 300 secondes.")
             kwargs["timeout_seconds"] = value
         status = self.gateway.update_provider(str(provider or ""), **kwargs)
         self._audit(
@@ -462,13 +464,13 @@ class AdminService:
     def ai_set_quotas(self, token: str, data: Dict[str, Any]) -> Dict[str, Any]:
         ctx = self.require(token, "admin.ai")
         if not isinstance(data, dict):
-            raise ValueError("Quotas invalides.")
+            raise ValueError("Limites par jour invalides.")
         allowed = {"global_daily", "per_profile_daily"}
         unknown = sorted(set(data.keys()) - allowed)
         if unknown:
             raise ValueError(f"Paramètre inconnu : {', '.join(str(k) for k in unknown[:5])}")
         if not data:
-            raise ValueError("Aucun quota fourni.")
+            raise ValueError("Aucune limite indiquée.")
         status = self.gateway.set_quotas(
             global_daily=data.get("global_daily") if "global_daily" in data else None,
             per_profile_daily=data.get("per_profile_daily") if "per_profile_daily" in data else None,
@@ -535,29 +537,29 @@ class AdminService:
             if "agent_id" in data:
                 clean_id = str(data["agent_id"] or "").strip()
                 if not _AGENT_ID_RE.match(clean_id):
-                    raise ValueError("Identifiant d'agent invalide (1 à 64 caractères : lettres, chiffres, . _ -).")
+                    raise ValueError("Nom de ce PC invalide : 64 caractères au plus, lettres, chiffres, point, tiret.")
                 svc["agent_id"] = clean_id
             if "update_repo" in data:
                 repo = str(data["update_repo"] or "").strip()
                 if repo and updates_module._repo_slug(repo) is None:
-                    raise ValueError("Dépôt GitHub invalide (format proprietaire/depot).")
+                    raise ValueError("Dépôt GitHub invalide. Exemple : proprietaire/depot.")
                 svc["update_repo"] = repo
             for key in ("cloud_enabled", "check_updates"):
                 if key in data:
                     if not isinstance(data[key], bool):
-                        raise ValueError(f"Le champ {key} doit être un booléen.")
+                        raise ValueError("Réglage invalide : oui ou non attendu.")
                     svc[key] = data[key]
             if "consent" in data:
                 if not isinstance(data["consent"], bool):
-                    raise ValueError("Le champ consent doit être un booléen.")
+                    raise ValueError("Accord invalide : oui ou non attendu.")
                 svc["cloud_consent"] = data["consent"]
             if svc.get("cloud_enabled") and not svc.get("cloud_consent"):
-                raise ValueError("Consentement explicite requis pour activer le hub cloud.")
+                raise ValueError("Coche d'abord « J'accepte cette liaison avec ce hub ».")
             if svc.get("cloud_enabled"):
                 if not str(svc.get("hub_url") or "").strip():
-                    raise ValueError("Renseigne l'URL du hub cloud avant de l'activer.")
+                    raise ValueError("Enregistre d'abord l'adresse du hub.")
                 if not self.secrets.get("cloud.token") or not self.secrets.get("cloud.hmac_secret"):
-                    raise ValueError("Renseigne le jeton et le secret HMAC du hub (section Secrets) avant activation.")
+                    raise ValueError("Enregistre d'abord le jeton et le secret de signature du hub.")
 
         self.global_config.mutate(_mutate)
         self._audit(
@@ -597,14 +599,14 @@ class AdminService:
             raise ValueError("Nom de secret invalide (minuscules, chiffres, . _ -, 2 à 64 caractères).")
         for prefix in _RESERVED_SECRET_PREFIXES:
             if clean.startswith(prefix):
-                raise ValueError("Ce secret est géré par un module dédié (IA ou identité).")
+                raise ValueError("Ce secret se règle ailleurs : page IA, ou compte admin.")
         return clean
 
     def set_secret(self, token: str, name: str, value: str) -> Dict[str, Any]:
         ctx = self.require(token, "admin.secrets")
         clean = self._validate_secret_name(name)
         if not isinstance(value, str) or not value:
-            raise ValueError("Valeur de secret vide ou invalide.")
+            raise ValueError("Valeur vide ou invalide.")
         if len(value) > 8192:
             raise ValueError("Valeur de secret trop longue (8192 caractères maximum).")
         if any(ch in value for ch in ("\r", "\n", "\x00")):
@@ -643,7 +645,7 @@ class AdminService:
 
     def set_flag(self, token: str, name: str, enabled: bool) -> Dict[str, Any]:
         self.require(token, "admin.flags")
-        raise ValueError(_UNAVAILABLE.format("Changer un drapeau"))
+        raise ValueError(_UNAVAILABLE.format("Changer une option expérimentale"))
 
     def list_extensions(self, token: str) -> Dict[str, Any]:
         self.require(token, "admin.extensions")

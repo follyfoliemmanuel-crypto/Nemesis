@@ -8,6 +8,10 @@
     "deploy": "wrangler deploy",
     "db:init:local": "wrangler d1 execute nemesis-db --local --file=./migrations/0001_init.sql",
     "db:init:remote": "wrangler d1 execute nemesis-db --remote --file=./migrations/0001_init.sql",
+    "db:multi:local": "wrangler d1 execute nemesis-db --local --file=./migrations/0002_multi_agents.sql",
+    "db:multi:remote": "wrangler d1 execute nemesis-db --remote --file=./migrations/0002_multi_agents.sql",
+    "build:check": "wrangler deploy --dry-run --outdir node_modules/.cache/hub-test",
+    "test": "npm run build:check && node --test test/hub.test.mjs",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {

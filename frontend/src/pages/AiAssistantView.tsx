@@ -38,7 +38,7 @@ export const AiAssistantView: React.FC<AiAssistantViewProps> = ({
 
   const handleProviderChange = (next: 'gemini' | 'groq') => {
     setProvider(next)
-    setModel(next === 'gemini' ? 'gemini-3.5-flash-lite' : 'llama-3.3-70b-versatile')
+    setModel(next === 'gemini' ? 'gemini-3.5-flash-lite' : 'openai/gpt-oss-120b')
   }
 
   const handleGenerate = async (e: React.FormEvent) => {

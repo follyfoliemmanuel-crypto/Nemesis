@@ -46,10 +46,10 @@ export const ActivityView: React.FC<ActivityViewProps> = ({ onSessionExpired }) 
     void loadActivity()
   }, [loadActivity])
 
-  const handleUndoBatch = async (batchId: string) => {
+  const handleUndoBatch = async (batchId: string, agentId: string) => {
     setUndoFeedback(null)
     try {
-      const res = await dispatchTask('undo_batch', { batch_id: batchId })
+      const res = await dispatchTask('undo_batch', { batch_id: batchId }, agentId)
       setUndoFeedback(`Annulation du lot ${batchId} mise en file (${res.task_id}).`)
       await loadActivity()
     } catch (err) {
@@ -198,7 +198,7 @@ export const ActivityView: React.FC<ActivityViewProps> = ({ onSessionExpired }) 
                       <div className="mt-3 flex justify-end">
                         <button
                           type="button"
-                          onClick={() => void handleUndoBatch(batchId)}
+                          onClick={() => void handleUndoBatch(batchId, task.agent_id)}
                           className="inline-flex items-center gap-1.5 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2.5 py-1 text-[11px] font-medium text-[var(--text-primary)] hover:border-violet-500/50"
                         >
                           <RotateCcw className="h-3 w-3" />

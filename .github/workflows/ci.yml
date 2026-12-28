@@ -58,9 +58,39 @@ jobs:
           path: desktop/ui-dist
           retention-days: 3
 
+  hub:
+    name: Serveur Cloudflare (types + tests, sans déploiement)
+    runs-on: ubuntu-latest
+    env:
+      WRANGLER_SEND_METRICS: 'false'
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: |
+            cloud-hub/package-lock.json
+            frontend/package-lock.json
+
+      # Aucun secret et aucun accès à Cloudflare : la compilation est simulée, rien n'est mis en ligne.
+      - name: Vérifier et tester le serveur
+        working-directory: cloud-hub
+        run: |
+          npm ci
+          npm run typecheck
+          npm test
+
+      - name: Compiler l'interface web du serveur
+        working-directory: frontend
+        run: |
+          npm ci
+          npm run build
+
   package:
     name: Packaging Windows (exe + installateur)
-    needs: [kernel-tests, ui]
+    needs: [kernel-tests, ui, hub]
     # Construction longue : seulement sur main et pour les demandes de fusion.
     if: github.event_name == 'pull_request' || github.ref == 'refs/heads/main'
     runs-on: windows-latest
@@ -101,6 +131,20 @@ jobs:
           if ($p.ExitCode -ne 0) { throw "NEMESIS --check a échoué (code $($p.ExitCode))" }
           if (-not (Test-Path (Join-Path $env:NEMESIS_DATA_DIR 'profiles\local\data\nemesis.db'))) { throw 'Base locale du profil non créée par --check' }
           if (Test-Path (Join-Path $env:NEMESIS_DATA_DIR 'core\core.db')) { throw 'La base admin ne doit pas être créée par --check (mode USER)' }
+
+      # Machine jetable : installation réelle, mise à jour depuis la version publiée, désinstallation, réinstallation.
+      - name: Essayer l'installateur (un utilisateur, puis tous les utilisateurs)
+        shell: powershell
+        run: |
+          $setup = (Get-ChildItem 'desktop\dist\nemesis-setup-*.exe' | Select-Object -First 1).FullName
+          $old = Join-Path $env:RUNNER_TEMP 'nemesis-setup-1.3.2.exe'
+          Invoke-WebRequest -UseBasicParsing -OutFile $old 'https://github.com/follyfoliemmanuel-crypto/Nemesis/releases/download/v1.3.2/nemesis-setup-1.3.2.exe'
+          foreach ($mode in 'currentuser', 'allusers') {
+            Write-Host "== $mode"
+            powershell -NoProfile -ExecutionPolicy Bypass -File desktop\packaging\test_installer.ps1 -Setup $setup -Previous $old -Mode $mode
+            if ($LASTEXITCODE -ne 0) { throw "Essai de l'installateur en échec ($mode)" }
+            Remove-Item -Recurse -Force (Join-Path $env:LOCALAPPDATA 'NEMESIS')
+          }
 
       - uses: actions/upload-artifact@v4
         with:

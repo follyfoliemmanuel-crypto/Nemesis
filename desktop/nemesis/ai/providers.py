@@ -15,9 +15,16 @@ EXTERNAL_PROVIDERS = ("gemini", "groq", "openai")
 DEFAULT_MODELS = {
     "none": "",
     "ollama": "llama3.2",
-    "gemini": "gemini-2.5-flash",
-    "groq": "llama-3.3-70b-versatile",
-    "openai": "gpt-4o-mini",
+    "gemini": "gemini-3.5-flash-lite",
+    "groq": "openai/gpt-oss-120b",
+    "openai": "gpt-6-luna",
+}
+# Anciens modèles par défaut, arrêtés par Groq le 16 août 2026, et le remplaçant qu'il indique.
+RETIRED_MODELS = {
+    "groq": {
+        "llama-3.3-70b-versatile": "openai/gpt-oss-120b",
+        "llama-3.1-8b-instant": "openai/gpt-oss-20b",
+    },
 }
 
 PROVIDER_INFO = {
@@ -416,6 +423,7 @@ class AIManager:
         if not key:
             raise AIError("Clé API manquante pour ce fournisseur.")
         model = cfg.get("model") or DEFAULT_MODELS.get(provider, "")
+        model = RETIRED_MODELS.get(provider, {}).get(model, model)
         try:
             with httpx.Client(timeout=httpx.Timeout(90.0, connect=8.0)) as client:
                 if provider == "gemini":
@@ -453,7 +461,7 @@ class AIManager:
                 res = client.post(
                     url,
                     headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"},
-                    json={"model": model, "messages": messages, "temperature": 0.2},
+                    json={"model": model, "messages": messages},
                 )
                 if res.status_code >= 400:
                     raise AIError(f"Le fournisseur a renvoyé une erreur HTTP {res.status_code}.")

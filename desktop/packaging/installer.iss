@@ -90,9 +90,10 @@ Name: "{group}\Désinstaller {#MyAppName}"; Filename: "{uninstallexe}"
 Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Comment: "{#MyAppName} — assistant local-first"; Tasks: desktopicon
 
 ; Même mécanisme que le réglage « Démarrage automatique » de l'application
-; (valeur HKCU\...\Run nommée NEMESIS, supprimée par l'application ou la désinstallation).
+; (valeur HKCU\...\Run nommée NEMESIS). Une mise à jour silencieuse n'y touche pas : le choix fait
+; dans l'application est gardé. La désinstallation la retire (voir CurUninstallStepChanged).
 [Registry]
-Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "NEMESIS"; ValueData: """{app}\{#MyAppExeName}"" --autostart-start"; Flags: uninsdeletevalue; Tasks: autostart
+Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "{#MyAppName}"; ValueData: """{app}\{#MyAppExeName}"" --autostart-start"; Tasks: autostart; Check: not SilentUpdate
 
 [Run]
 Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchApp}"; Flags: nowait postinstall skipifsilent
@@ -100,6 +101,33 @@ Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchApp}"; Flags: nowait 
 Filename: "{app}\{#MyAppExeName}"; Flags: nowait runasoriginaluser; Check: RelaunchRequested
 
 [Code]
+var
+  AlreadyInstalled: Boolean;
+
+function InitializeSetup: Boolean;
+begin
+  AlreadyInstalled := RegKeyExists(HKA, 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{#MyAppId}_is1');
+  Result := True;
+end;
+
+function SilentUpdate: Boolean;
+begin
+  Result := WizardSilent and AlreadyInstalled;
+end;
+
+{ Retire le démarrage automatique, même s'il a été activé depuis l'application,
+  mais seulement s'il lance bien cette installation. }
+procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+var
+  Command: String;
+begin
+  if CurUninstallStep <> usPostUninstall then
+    Exit;
+  if RegQueryStringValue(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Run', '{#MyAppName}', Command)
+    and (Pos(Lowercase(ExpandConstant('{app}\')), Lowercase(Command)) > 0) then
+    RegDeleteValue(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Run', '{#MyAppName}');
+end;
+
 function RelaunchRequested: Boolean;
 begin
   Result := WizardSilent and (ExpandConstant('{param:RELAUNCH|0}') = '1');

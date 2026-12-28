@@ -10,12 +10,15 @@ import {
 } from 'lucide-react'
 import {
   deleteAutomation,
+  fetchAgents,
   fetchAutomations,
   getHubUrl,
   runAutomation,
+  setAutomationAgent,
   toggleAutomation,
 } from '../lib/api'
-import type { AutomationRecord, NavTab } from '../types/nemesis'
+import type { AgentRecord, AutomationRecord, NavTab } from '../types/nemesis'
+import { AgentSelect } from '../components/AgentSelect'
 import { StatePanel } from '../components/StatePanel'
 
 interface AutomationsViewProps {
@@ -28,6 +31,7 @@ export const AutomationsView: React.FC<AutomationsViewProps> = ({
   onNavigate,
 }) => {
   const [items, setItems] = useState<AutomationRecord[]>([])
+  const [agents, setAgents] = useState<AgentRecord[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null)
@@ -36,8 +40,9 @@ export const AutomationsView: React.FC<AutomationsViewProps> = ({
   const loadAutomations = useCallback(async () => {
     setError(null)
     try {
-      const list = await fetchAutomations()
+      const [list, pcs] = await Promise.all([fetchAutomations(), fetchAgents()])
       setItems(list)
+      setAgents(pcs)
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Erreur'
       if (msg === 'SESSION_EXPIRED') {
@@ -57,6 +62,15 @@ export const AutomationsView: React.FC<AutomationsViewProps> = ({
   const handleToggle = async (item: AutomationRecord) => {
     try {
       await toggleAutomation(item.id, item.enabled !== 1)
+      await loadAutomations()
+    } catch (err) {
+      setFeedback(err instanceof Error ? err.message : 'Erreur')
+    }
+  }
+
+  const handleAgent = async (item: AutomationRecord, agentId: string) => {
+    try {
+      await setAutomationAgent(item.id, agentId)
       await loadAutomations()
     } catch (err) {
       setFeedback(err instanceof Error ? err.message : 'Erreur')
@@ -195,6 +209,17 @@ export const AutomationsView: React.FC<AutomationsViewProps> = ({
                   <p className="mt-3 text-xs text-[var(--text-secondary)]">
                     {item.description || 'Aucune description.'}
                   </p>
+
+                  {item.target === 'agent' && agents.length > 0 && (
+                    <div className="mt-3">
+                      <AgentSelect
+                        agents={agents}
+                        value={item.agent_id ?? ''}
+                        onChange={(id) => void handleAgent(item, id)}
+                        label={`PC pour ${item.name}`}
+                      />
+                    </div>
+                  )}
 
                   <div className="mt-3 font-mono-code text-[11px] text-[var(--text-secondary)]">
                     Dernière exécution :{' '}

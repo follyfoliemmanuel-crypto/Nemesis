@@ -40,7 +40,7 @@ function Hub({ status, onChange }: { status: ServicesStatusResponse; onChange: (
     <Card>
       <CardTitle
         title="Serveur Cloudflare (hub)"
-        subtitle="Facultatif. Relie ce PC à ton propre serveur : il reçoit l’état et l’historique du PC, et peut lui envoyer des tâches."
+        subtitle="Facultatif. Relie ce PC à ton propre serveur : il reçoit l’état et l’historique du PC, et peut lui envoyer des tâches. Pour chaque PC, crée ses clés sur le hub (Réglages → Mes PC), puis recopie-les ici."
         action={<Badge tone={services.cloud_enabled ? 'success' : 'neutral'}>{services.cloud_enabled ? 'Activé' : 'Désactivé'}</Badge>}
       />
       <form
@@ -52,7 +52,7 @@ function Hub({ status, onChange }: { status: ServicesStatusResponse; onChange: (
       >
         <div className="grid gap-4 md:grid-cols-2">
           <Field label="Adresse du hub"><input className="input" value={url} onChange={(event) => setUrl(event.target.value)} placeholder="https://" /></Field>
-          <Field label="Nom de ce PC sur le hub"><input className="input" value={agent} onChange={(event) => setAgent(event.target.value)} /></Field>
+          <Field label="Identifiant de ce PC sur le hub"><input className="input" value={agent} onChange={(event) => setAgent(event.target.value)} /></Field>
         </div>
         <Button type="submit" loading={busy === 'hub'}>Enregistrer</Button>
       </form>
@@ -86,7 +86,7 @@ export function ConnectionsScreen() {
         <Loading error={error} onRetry={() => void reload()} />
       ) : (
         <>
-          <Hub status={data.status} onChange={reload} />
+          <Hub key={data.status.services.agent_id} status={data.status} onChange={reload} />
           <Card>
             <CardTitle title="Secrets enregistrés" subtitle="Chiffrés sur ce PC. Leur valeur ne peut plus être affichée." />
             {data.secrets.length === 0 ? (

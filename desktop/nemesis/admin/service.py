@@ -18,6 +18,7 @@ import httpx
 from nemesis import APP_NAME, __version__
 from nemesis.core import updates as updates_module
 from nemesis.core.db import LocalDatabase, utc_now_iso
+from nemesis.core.global_config import DEFAULT_AGENT_ID, new_agent_id
 from nemesis.core.paths import (
     DEFAULT_PROFILE_ID,
     PROFILE_ID_RE,
@@ -532,13 +533,18 @@ class AdminService:
 
         def _mutate(cfg: Dict[str, Any]) -> None:
             svc = cfg.setdefault("services", {})
+            first_hub = not str(svc.get("hub_url") or "").strip()
             if "hub_url" in data:
                 svc["hub_url"] = _validate_hub_url(data["hub_url"])
             if "agent_id" in data:
                 clean_id = str(data["agent_id"] or "").strip()
                 if not _AGENT_ID_RE.match(clean_id):
                     raise ValueError("Nom de ce PC invalide : 64 caractères au plus, lettres, chiffres, point, tiret.")
-                svc["agent_id"] = clean_id
+                # L'écran renvoie l'ancien nom commun s'il n'a pas été rechargé : garder l'identifiant propre au PC.
+                if clean_id != DEFAULT_AGENT_ID or not svc.get("agent_id"):
+                    svc["agent_id"] = clean_id
+            if first_hub and svc.get("hub_url") and svc.get("agent_id") == DEFAULT_AGENT_ID:
+                svc["agent_id"] = new_agent_id()  # Deux PC ne doivent jamais porter le même nom sur le hub.
             if "update_repo" in data:
                 repo = str(data["update_repo"] or "").strip()
                 if repo and updates_module._repo_slug(repo) is None:

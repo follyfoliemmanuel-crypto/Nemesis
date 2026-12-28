@@ -58,6 +58,8 @@ UPDATE_FIRST_CHECK_SECONDS = 15.0
 UPDATE_CHECK_SECONDS = 1800.0
 UPDATE_RETRY_SECONDS = 600.0
 
+CLOUD_SYNC_SECONDS = 15.0
+
 
 class NemesisService:
     """Façade unique entre l'interface Desktop et le noyau local (testable sans UI)."""
@@ -128,6 +130,7 @@ class NemesisService:
         self.desktop_notifier: Optional[Callable[[str, str], None]] = None
         self.quit_callback: Optional[Callable[[], None]] = None
         self._update_thread: Optional[threading.Thread] = None
+        self._cloud_thread: Optional[threading.Thread] = None
         self._install_lock = threading.Lock()
         self._update_progress: Dict[str, Any] = {"phase": "idle", "received": 0, "total": 0}
         previous = self.db.get_setting("last_version")
@@ -189,6 +192,8 @@ class NemesisService:
         self._thread.start()
         self._update_thread = threading.Thread(target=self._update_loop, name="nemesis-updates", daemon=True)
         self._update_thread.start()
+        self._cloud_thread = threading.Thread(target=self._cloud_loop, name="nemesis-cloud", daemon=True)
+        self._cloud_thread.start()
         self.db.add_log(
             "INFO",
             "desktop_started",
@@ -209,13 +214,15 @@ class NemesisService:
         if self._update_thread and self._update_thread.is_alive():
             self._update_thread.join(timeout=3)
         self._update_thread = None
+        if self._cloud_thread and self._cloud_thread.is_alive():
+            self._cloud_thread.join(timeout=3)
+        self._cloud_thread = None
         try:
             self.db.close()
         except Exception:
             pass
 
     def _loop(self) -> None:
-        last_cloud = 0.0
         last_rules = 0.0
         while not self._stop_event.wait(1.0):
             try:
@@ -229,22 +236,24 @@ class NemesisService:
                     self.rules.run_due()
                 except Exception:
                     logger.exception("Erreur planificateur de règles")
-            if now - last_cloud >= 15.0:
-                last_cloud = now
-                try:
-                    status = self.cloud.status()
-                    if status["cloud_enabled"] and status["network"]["online"] and status["network_permission"] == "allowed":
-                        summary = self.cloud.sync_once(
-                            len(self.watcher.watched) if self.watcher else 0, version=__version__
-                        )
-                        if not summary.get("ok") and summary.get("error"):
-                            if summary["error"] != self._last_cloud_log_error:
-                                self.db.add_log("WARNING", "cloud_sync_failed", summary["error"])
-                                self._last_cloud_log_error = summary["error"]
-                        else:
-                            self._last_cloud_log_error = None
-                except Exception:
-                    logger.exception("Erreur synchronisation Cloud")
+
+    def _cloud_loop(self) -> None:
+        """Liaison au hub, à part : un hub lent ou en panne ne retarde jamais les automatisations locales."""
+        while not self._stop_event.wait(CLOUD_SYNC_SECONDS):
+            try:
+                status = self.cloud.status()
+                if status["cloud_enabled"] and status["network"]["online"] and status["network_permission"] == "allowed":
+                    summary = self.cloud.sync_once(
+                        len(self.watcher.watched) if self.watcher else 0, version=__version__
+                    )
+                    if not summary.get("ok") and summary.get("error"):
+                        if summary["error"] != self._last_cloud_log_error:
+                            self.db.add_log("WARNING", "cloud_sync_failed", summary["error"])
+                            self._last_cloud_log_error = summary["error"]
+                    else:
+                        self._last_cloud_log_error = None
+            except Exception:
+                logger.exception("Erreur synchronisation Cloud")
 
     def _watching_allowed(self) -> bool:
         return self.permissions.check("files.watch") == "allowed"

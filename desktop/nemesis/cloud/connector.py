@@ -13,6 +13,7 @@ import httpx
 
 from nemesis.core.connectivity import NetworkMonitor
 from nemesis.core.db import LocalDatabase
+from nemesis.core.global_config import DEFAULT_AGENT_ID, new_agent_id
 from nemesis.security.permissions import PermissionManager
 
 LOCAL_HOST_RE = re.compile(r"^https?://(localhost|127\.0\.0\.1)(:\d+)?(/.*)?$", re.IGNORECASE)
@@ -62,7 +63,7 @@ class CloudConnector:
         try:
             svc = dict(self._admin_settings() or {})
         except Exception:
-            return {"cloud_enabled": False, "hub_url": "", "agent_id": "nemesis-desktop"}
+            return {"cloud_enabled": False, "hub_url": "", "agent_id": DEFAULT_AGENT_ID}
         if not str(svc.get("hub_url") or "").strip():
             return None
         try:
@@ -71,7 +72,7 @@ class CloudConnector:
         except CloudError:
             secure = False  # Adresse non chiffrée enregistrée par une ancienne version.
         svc["cloud_enabled"] = secure and svc.get("cloud_enabled") is True and svc.get("cloud_consent") is True
-        svc["agent_id"] = str(svc.get("agent_id") or "nemesis-desktop")
+        svc["agent_id"] = str(svc.get("agent_id") or DEFAULT_AGENT_ID)
         return svc
 
     def _secret(self, name: str) -> Optional[str]:
@@ -87,7 +88,7 @@ class CloudConnector:
         svc.setdefault("network_access", False)
         svc.setdefault("cloud_enabled", False)
         svc.setdefault("hub_url", "")
-        svc.setdefault("agent_id", "nemesis-desktop")
+        svc.setdefault("agent_id", DEFAULT_AGENT_ID)
         svc.setdefault("check_updates", False)
         svc.setdefault("update_repo", "")
         return svc
@@ -108,7 +109,7 @@ class CloudConnector:
         return {
             "cloud_enabled": bool(svc.get("cloud_enabled")),
             "hub_url": hub_url,
-            "agent_id": svc.get("agent_id", "nemesis-desktop"),
+            "agent_id": svc.get("agent_id", DEFAULT_AGENT_ID),
             "configured": bool(hub_url and self._secret("cloud.token") and self._secret("cloud.hmac_secret")),
             "has_token": bool(self._secret("cloud.token")),
             "has_hmac": bool(self._secret("cloud.hmac_secret")),
@@ -140,7 +141,10 @@ class CloudConnector:
             raise CloudError("Le Hub est réglé dans l'espace admin. Modifie-le là-bas.")
         svc = self.services
         if hub_url is not None:
-            svc["hub_url"] = self._normalize_url(hub_url)
+            clean_url = self._normalize_url(hub_url)
+            if clean_url and not svc.get("hub_url") and svc.get("agent_id") == DEFAULT_AGENT_ID:
+                svc["agent_id"] = new_agent_id()
+            svc["hub_url"] = clean_url
         if agent_id is not None:
             clean_id = re.sub(r"[^A-Za-z0-9._-]", "-", str(agent_id).strip())[:64]
             if not clean_id:
@@ -204,7 +208,7 @@ class CloudConnector:
     def _headers(self, body: bytes) -> Dict[str, str]:
         return {
             "Authorization": f"Bearer {self._secret('cloud.token') or ''}",
-            "X-Agent-Id": str(self.services.get("agent_id") or "nemesis-desktop"),
+            "X-Agent-Id": str(self.services.get("agent_id") or DEFAULT_AGENT_ID),
             "X-Nemesis-Signature": self._sign(body),
             "Content-Type": "application/json",
         }
@@ -220,7 +224,9 @@ class CloudConnector:
 
     def _auth_refused(self, status_code: int) -> Dict[str, Any]:
         self.last_auth_error = (
-            f"Le hub refuse la connexion (HTTP {status_code}) : jeton ou secret de signature à vérifier dans l'espace admin."
+            "Ce PC a été retiré du hub. Donne-lui de nouvelles clés depuis le hub pour le relier à nouveau."
+            if status_code == 403
+            else f"Le hub refuse la connexion (HTTP {status_code}) : jeton ou secret de signature à vérifier dans l'espace admin."
         )
         self.last_error = self.last_auth_error
         return {"ok": False, "auth_error": True, "error": self.last_error}
@@ -236,7 +242,8 @@ class CloudConnector:
     def _report(self, client: httpx.Client, task_id: str, result: Dict[str, Any]) -> bool:
         body = json.dumps(result, ensure_ascii=False, default=str).encode("utf-8")
         res = client.post(f"/api/agent/tasks/{quote(task_id, safe='')}/result", content=body, headers=self._headers(body))
-        return res.is_success
+        # 404 : le hub n'a plus cette tâche (supprimée, ou PC réenregistré). Inutile de renvoyer sans fin.
+        return res.is_success or res.status_code == 404
 
     def _report_answers(self, client: httpx.Client) -> None:
         """Annonce au hub l'issue des tâches auxquelles l'utilisateur vient de répondre."""
@@ -265,7 +272,7 @@ class CloudConnector:
             self.last_error = "Configuration du Hub incomplète."
             return {"ok": False, "error": self.last_error}
 
-        agent_id = str(svc.get("agent_id") or "nemesis-desktop")
+        agent_id = str(svc.get("agent_id") or DEFAULT_AGENT_ID)
         summary = {"ok": True, "tasks": 0, "logs_pushed": 0}
         try:
             with httpx.Client(base_url=url, timeout=httpx.Timeout(10.0, connect=5.0)) as client:

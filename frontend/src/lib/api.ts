@@ -1,5 +1,7 @@
 import type {
   ActivityLogEntry,
+  AgentKeys,
+  AgentRecord,
   AiStatus,
   AiWorkflowProposal,
   AuthUser,
@@ -82,11 +84,35 @@ export async function fetchActivity(
 
 export async function dispatchTask(
   action: 'ping' | 'scan_folder' | 'sort_downloads' | 'undo_batch' | 'process_pdf' | 'process_excel',
-  payload: Record<string, unknown> = {}
+  payload: Record<string, unknown> = {},
+  agentId?: string
 ): Promise<{ ok: boolean; task_id: string; status: string }> {
   return apiRequest<{ ok: boolean; task_id: string; status: string }>('/api/tasks/dispatch', {
     method: 'POST',
-    body: JSON.stringify({ action, payload }),
+    body: JSON.stringify({ action, payload, agent_id: agentId || undefined }),
+  })
+}
+
+export async function fetchAgents(): Promise<AgentRecord[]> {
+  return (await apiRequest<{ agents: AgentRecord[] }>('/api/agents')).agents
+}
+
+export async function createAgent(name: string): Promise<AgentKeys> {
+  return apiRequest<AgentKeys>('/api/agents', { method: 'POST', body: JSON.stringify({ name }) })
+}
+
+export async function renewAgentKeys(id: string): Promise<AgentKeys> {
+  return apiRequest<AgentKeys>(`/api/agents/${encodeURIComponent(id)}/keys`, { method: 'POST' })
+}
+
+export async function revokeAgent(id: string): Promise<void> {
+  await apiRequest(`/api/agents/${encodeURIComponent(id)}/revoke`, { method: 'POST' })
+}
+
+export async function setAutomationAgent(id: string, agentId: string): Promise<void> {
+  await apiRequest(`/api/automations/${encodeURIComponent(id)}`, {
+    method: 'PATCH',
+    body: JSON.stringify({ agent_id: agentId || null }),
   })
 }
 

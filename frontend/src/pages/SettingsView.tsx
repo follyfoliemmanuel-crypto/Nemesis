@@ -2,6 +2,7 @@ import React, { useState } from 'react'
 import { Check, Download, Moon, RefreshCw, Server, Shield, Sun } from 'lucide-react'
 import { exportCloudBackup, getAuthToken } from '../lib/api'
 import type { SystemHealth, ThemeMode } from '../types/nemesis'
+import { AgentsPanel } from '../components/AgentsPanel'
 import { StatusBadge } from '../components/StatusBadge'
 
 interface SettingsViewProps {
@@ -159,6 +160,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           </p>
         )}
       </section>
+
+      {getAuthToken() && <AgentsPanel />}
 
       {/* Sécurité & Sauvegardes */}
       <section className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5 sm:p-6">

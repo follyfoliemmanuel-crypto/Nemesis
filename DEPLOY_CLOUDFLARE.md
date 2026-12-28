@@ -27,7 +27,10 @@ Initialise ensuite les tables en ligne :
 
 ```powershell
 npm run db:init:remote
+npm run db:multi:remote
 ```
+
+> **Hub déjà en ligne ?** Lance seulement `npm run db:multi:remote`, **une seule fois et avant** de déployer le nouveau code (étape 4). Elle ajoute des colonnes et n'efface rien. Dans l'autre ordre, le Hub tombe en erreur jusqu'à ce qu'elle soit faite.
 
 ---
 
@@ -60,6 +63,15 @@ npm run deploy
 
 Note l'URL affichée, par exemple : `https://nemesis-cloud-hub.<ton-sous-domaine>.workers.dev`.
 
+### Déploiement automatique depuis GitHub (facultatif)
+
+Si Cloudflare est relié au dépôt GitHub (contrôle « Workers Builds: nemesis-cloud-hub »), le code du Hub est dans un sous-dossier. Dans Cloudflare → Workers → `nemesis-cloud-hub` → Settings → Build :
+
+- **Root directory** : `cloud-hub`
+- **Deploy command** : `npx wrangler deploy`
+
+Attention : une fois ce réglage bon, chaque envoi sur la branche de production **met le Hub en ligne tout seul**. Fais la migration ci-dessus avant, ou débranche ce lien si tu préfères déployer à la main.
+
 ---
 
 ## 5. Déploiement de l'interface Web (Cloudflare Pages)
@@ -79,7 +91,9 @@ Tu obtiens une URL HTTPS permanente (ex. `https://nemesis-ui.pages.dev`) accessi
 
 ## 6. Connecter ton Agent Windows au Hub en ligne
 
-Ouvre `agent-windows/config.json` et mets à jour :
+Avec l'application NEMESIS : Réglages → Espace admin → Connexions (voir [`docs/CLOUD.md`](docs/CLOUD.md)). Pour plusieurs PC, crée d'abord chaque PC dans le tableau de bord → Réglages → **Mes PC**.
+
+Avec l'ancien agent seulement, ouvre `agent-windows/config.json` et mets à jour :
 - `"hub_url"` : `"https://nemesis-cloud-hub.<ton-sous-domaine>.workers.dev"`
 - `"agent_token"` : le même que `AGENT_TOKEN`
 - `"hmac_secret"` : le même que `HMAC_SECRET`

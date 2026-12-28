@@ -10,8 +10,9 @@ import {
   ShieldAlert,
   Sparkles,
 } from 'lucide-react'
-import { dispatchTask, fetchDashboardSummary } from '../lib/api'
-import type { DashboardSummary, NavTab } from '../types/nemesis'
+import { dispatchTask, fetchAgents, fetchDashboardSummary } from '../lib/api'
+import type { AgentRecord, DashboardSummary, NavTab } from '../types/nemesis'
+import { AgentSelect } from '../components/AgentSelect'
 import { StatePanel } from '../components/StatePanel'
 import { StatusBadge } from '../components/StatusBadge'
 
@@ -25,6 +26,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   onNavigate,
 }) => {
   const [summary, setSummary] = useState<DashboardSummary | null>(null)
+  const [agents, setAgents] = useState<AgentRecord[]>([])
+  const [agentId, setAgentId] = useState('')
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [actionBusy, setActionBusy] = useState<string | null>(null)
@@ -34,8 +37,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   const loadData = useCallback(async () => {
     setError(null)
     try {
-      const data = await fetchDashboardSummary()
+      const [data, pcs] = await Promise.all([fetchDashboardSummary(), fetchAgents()])
       setSummary(data)
+      setAgents(pcs)
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Erreur inconnue'
       if (msg === 'SESSION_EXPIRED') {
@@ -65,7 +69,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     setActionFeedback(null)
     setConfirmSortReal(false)
     try {
-      const res = await dispatchTask(action, payload)
+      const res = await dispatchTask(action, payload, agentId)
       setActionFeedback(`${label} mise en file (${res.task_id}).`)
       await loadData()
     } catch (err) {
@@ -219,6 +223,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            {agents.filter((a) => !a.revoked_at).length > 1 && (
+              <AgentSelect agents={agents} value={agentId} onChange={setAgentId} label="PC qui doit agir" />
+            )}
             <button
               type="button"
               disabled={actionBusy !== null}

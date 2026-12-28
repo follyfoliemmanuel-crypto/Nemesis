@@ -19,6 +19,7 @@ from nemesis.ai.providers import (
     EXTERNAL_AI_DISCLOSURE,
     EXTERNAL_PROVIDERS,
     PROVIDER_INFO,
+    RETIRED_MODELS,
 )
 from nemesis.core.connectivity import check_internet
 from nemesis.core.global_config import (
@@ -164,7 +165,8 @@ class AIGateway:
                 model = _clean_model(merged.get("model"), DEFAULT_MODELS[pid])
             except AIError:
                 model = DEFAULT_MODELS[pid]
-            merged["model"] = model or DEFAULT_MODELS[pid]
+            retired = RETIRED_MODELS.get(pid, {})
+            merged["model"] = retired.get(model, model) or DEFAULT_MODELS[pid]
             models_raw = merged.get("models") if isinstance(merged.get("models"), list) else []
             models: List[str] = []
             for item in models_raw:
@@ -172,6 +174,7 @@ class AIGateway:
                     cleaned = _clean_model(item)
                 except AIError:
                     continue
+                cleaned = retired.get(cleaned, cleaned)
                 if cleaned and cleaned not in models:
                     models.append(cleaned)
             if not models:
@@ -637,7 +640,8 @@ class AIGateway:
                 res = client.post(
                     f"{base}/chat/completions",
                     headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"},
-                    json={"model": model, "messages": messages, "temperature": 0.2},
+                    # Pas de « temperature » : les modèles récents refusent toute valeur choisie.
+                    json={"model": model, "messages": messages},
                 )
                 if not res.is_success:
                     message, why = _http_problem(res.status_code)
@@ -780,7 +784,12 @@ class AIGateway:
             else:
                 headers["Authorization"] = f"Bearer {key}"
             with httpx.Client(timeout=httpx.Timeout(min(timeout, 15.0), connect=5.0)) as client:
-                res = client.get(f"{base}/models", headers=headers)
+                res = client.get(
+                    f"{base}/models",
+                    headers=headers,
+                    # Google ne donne que 50 modèles par page si on ne demande rien.
+                    params={"pageSize": 1000} if pid == "gemini" else None,
+                )
             if res.status_code in (401, 403):
                 return {"ok": False, "message": "Clé API refusée par le fournisseur."}
             if not res.is_success:

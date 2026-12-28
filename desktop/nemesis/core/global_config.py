@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import os
+import secrets
 import threading
 from copy import deepcopy
 from datetime import datetime
@@ -12,26 +13,34 @@ from typing import Any, Callable, Dict
 # Aucune clé API ni aucun secret ne doit jamais être écrit ici.
 # Dépôt public où sont publiées les versions officielles de NEMESIS.
 OFFICIAL_UPDATE_REPO = "follyfoliemmanuel-crypto/Nemesis"
+# Identifiant commun des premières versions : gardé tel quel pour les PC déjà reliés à un hub.
+DEFAULT_AGENT_ID = "nemesis-desktop"
+
+
+def new_agent_id() -> str:
+    """Identifiant unique de ce PC. Aléatoire : il ne révèle ni le nom du PC ni celui de la personne."""
+    return f"pc-{secrets.token_hex(6)}"
+
 
 DEFAULT_PROVIDERS_GLOBAL: Dict[str, Dict[str, Any]] = {
     "gemini": {
         "enabled": False,
-        "model": "gemini-2.5-flash",
-        "models": ["gemini-2.5-flash", "gemini-2.5-pro", "gemini-2.0-flash"],
+        "model": "gemini-3.5-flash-lite",
+        "models": ["gemini-3.5-flash-lite", "gemini-3.6-flash", "gemini-3.8-flash"],
         "base_url": "https://generativelanguage.googleapis.com/v1beta",
         "timeout_seconds": 90,
     },
     "groq": {
         "enabled": False,
-        "model": "llama-3.3-70b-versatile",
-        "models": ["llama-3.3-70b-versatile", "llama-3.1-8b-instant"],
+        "model": "openai/gpt-oss-120b",
+        "models": ["openai/gpt-oss-120b", "openai/gpt-oss-20b"],
         "base_url": "https://api.groq.com/openai/v1",
         "timeout_seconds": 90,
     },
     "openai": {
         "enabled": False,
-        "model": "gpt-4o-mini",
-        "models": ["gpt-4o-mini", "gpt-4o", "gpt-4.1-mini"],
+        "model": "gpt-6-luna",
+        "models": ["gpt-6-luna"],
         "base_url": "https://api.openai.com/v1",
         "timeout_seconds": 90,
     },
@@ -56,7 +65,7 @@ def default_core_config() -> Dict[str, Any]:
         "services": {
             "cloud_enabled": False,
             "hub_url": "",
-            "agent_id": "nemesis-desktop",
+            "agent_id": DEFAULT_AGENT_ID,
             "check_updates": True,
             "update_repo": OFFICIAL_UPDATE_REPO,
             "cloud_consent": False,

@@ -71,11 +71,13 @@ Point d'entrée PyInstaller : appelle `nemesis.app.main()`.
 | Architecture | x64 (`x64compatible`), Windows 10 build 17763+ |
 | Langues | Français (défaut) + anglais |
 | Licence | `LICENSE` (AGPL-3.0) affichée et à accepter |
-| Tâches | `desktopicon` (coché par défaut), `autostart` (décoché ; valeur `NEMESIS` dans `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` = `"<app>\NEMESIS.exe" --autostart-start`, retirée à la désinstallation) |
+| Tâches | `desktopicon` (coché par défaut), `autostart` (décoché ; valeur `NEMESIS` dans `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` = `"<app>\NEMESIS.exe" --autostart-start`, retirée à la désinstallation même si elle a été activée depuis l'application ; une mise à jour silencieuse n'y touche pas) |
 | Raccourcis | Menu Démarrer (`NEMESIS`, `Désinstaller NEMESIS`), Bureau (optionnel) |
 | Fin | Lancement de NEMESIS (décochable / ignoré en silencieux) |
 | Désinstallation | Supprime l'application, les raccourcis, l'autostart ; **conserve `%LOCALAPPDATA%\NEMESIS`** (données utilisateur) |
 | Sortie | `desktop/dist/nemesis-setup-<version>.exe`, icône `assets/nemesis.ico` |
+
+> **Essai réel** : `desktop/packaging/test_installer.ps1` installe, met à jour, désinstalle et réinstalle. Il refuse de démarrer si NEMESIS est déjà présent : à lancer sur une machine jetable (GitHub Actions le fait), ou avec un installateur d'essai construit avec un autre `MyAppId` et un autre `MyAppName`.
 
 > L'installateur n'écrit que dans le dossier de l'application et `HKCU` (désinstalleur, raccourcis, autostart facultatif). Il ne touche ni aux bases locales ni aux données de l'ancien agent.
 

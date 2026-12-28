@@ -1,7 +1,8 @@
-import { Hono } from 'hono'
+import { Hono, type MiddlewareHandler } from 'hono'
 import { cors } from 'hono/cors'
 import type { Env, JwtPayload } from './types'
-import { signJwt, timingSafeEqual, verifyHmacHex, verifyJwt } from './crypto'
+import { signJwt, verifyJwt } from './crypto'
+import { OWNER_ID, agentKeys, authenticateAgent, queueTask, randomHex, resolveTarget } from './agents'
 
 type Variables = {
   user: JwtPayload
@@ -36,20 +37,25 @@ function nowIso(): string {
   return new Date().toISOString()
 }
 
-async function isAgentCurrentlyOnline(db: D1Database, ttlSeconds: number): Promise<{ online: boolean; lastSeen: string | null }> {
-  const row = await db
-    .prepare('SELECT last_seen_at FROM agents ORDER BY last_seen_at DESC LIMIT 1')
-    .first<{ last_seen_at: string | null }>()
+function isOnline(lastSeen: string | null, ttlSeconds: number): boolean {
+  if (!lastSeen) return false
+  const diffMs = Date.now() - Date.parse(lastSeen)
+  return diffMs >= 0 && diffMs <= ttlSeconds * 1000
+}
 
-  if (!row || !row.last_seen_at) {
-    return { online: false, lastSeen: null }
-  }
-
-  const diffMs = Date.now() - Date.parse(row.last_seen_at)
-  return {
-    online: diffMs >= 0 && diffMs <= ttlSeconds * 1000,
-    lastSeen: row.last_seen_at,
-  }
+/** État du PC vu le plus récemment (tous les PC, ou ceux d'un seul utilisateur). */
+async function isAgentCurrentlyOnline(
+  db: D1Database,
+  ttlSeconds: number,
+  ownerId?: string
+): Promise<{ online: boolean; lastSeen: string | null }> {
+  const query = ownerId
+    ? db
+        .prepare('SELECT MAX(last_seen_at) AS last_seen_at FROM agents WHERE revoked_at IS NULL AND owner_id = ?')
+        .bind(ownerId)
+    : db.prepare('SELECT MAX(last_seen_at) AS last_seen_at FROM agents')
+  const lastSeen = (await query.first<{ last_seen_at: string | null }>())?.last_seen_at ?? null
+  return { online: isOnline(lastSeen, ttlSeconds), lastSeen }
 }
 
 // ---------------------------------------------------------------------------
@@ -90,7 +96,7 @@ app.post('/api/auth/login', async (c) => {
   }
 
   const token = await signJwt(
-    { sub: 'owner-1', email: adminEmail, role: 'owner' },
+    { sub: OWNER_ID, email: adminEmail, role: 'owner' },
     c.env.JWT_SECRET
   )
 
@@ -100,118 +106,64 @@ app.post('/api/auth/login', async (c) => {
   })
 })
 
-// Middleware JWT pour les routes utilisateur protégées
-app.use('/api/dashboard/*', async (c, next) => {
+// Routes réservées à l'utilisateur connecté
+const requireUser: MiddlewareHandler<{ Bindings: Env; Variables: Variables }> = async (c, next) => {
   const auth = c.req.header('Authorization') || ''
   const token = auth.startsWith('Bearer ') ? auth.slice(7) : ''
   const payload = await verifyJwt(token, c.env.JWT_SECRET)
   if (!payload) return c.json({ error: 'Non autorisé.' }, 401)
   c.set('user', payload)
   await next()
-})
-
-app.use('/api/activity*', async (c, next) => {
-  const auth = c.req.header('Authorization') || ''
-  const token = auth.startsWith('Bearer ') ? auth.slice(7) : ''
-  const payload = await verifyJwt(token, c.env.JWT_SECRET)
-  if (!payload) return c.json({ error: 'Non autorisé.' }, 401)
-  c.set('user', payload)
-  await next()
-})
-
-app.use('/api/tasks/*', async (c, next) => {
-  const auth = c.req.header('Authorization') || ''
-  const token = auth.startsWith('Bearer ') ? auth.slice(7) : ''
-  const payload = await verifyJwt(token, c.env.JWT_SECRET)
-  if (!payload) return c.json({ error: 'Non autorisé.' }, 401)
-  c.set('user', payload)
-  await next()
-})
-
-app.use('/api/automations*', async (c, next) => {
-  const auth = c.req.header('Authorization') || ''
-  const token = auth.startsWith('Bearer ') ? auth.slice(7) : ''
-  const payload = await verifyJwt(token, c.env.JWT_SECRET)
-  if (!payload) return c.json({ error: 'Non autorisé.' }, 401)
-  c.set('user', payload)
-  await next()
-})
-
-app.use('/api/ai/*', async (c, next) => {
-  const auth = c.req.header('Authorization') || ''
-  const token = auth.startsWith('Bearer ') ? auth.slice(7) : ''
-  const payload = await verifyJwt(token, c.env.JWT_SECRET)
-  if (!payload) return c.json({ error: 'Non autorisé.' }, 401)
-  c.set('user', payload)
-  await next()
-})
-
-app.use('/api/backup/*', async (c, next) => {
-  const auth = c.req.header('Authorization') || ''
-  const token = auth.startsWith('Bearer ') ? auth.slice(7) : ''
-  const payload = await verifyJwt(token, c.env.JWT_SECRET)
-  if (!payload) return c.json({ error: 'Non autorisé.' }, 401)
-  c.set('user', payload)
-  await next()
-})
+}
+for (const path of [
+  '/api/dashboard/*',
+  '/api/activity*',
+  '/api/tasks/*',
+  '/api/automations*',
+  '/api/agents',
+  '/api/agents/*',
+  '/api/ai/*',
+  '/api/backup/*',
+]) {
+  app.use(path, requireUser)
+}
 
 // ---------------------------------------------------------------------------
 // 3. Endpoints Agent Windows (Authentification Token + Signature HMAC-SHA256)
 // ---------------------------------------------------------------------------
-function checkAgentBearer(authHeader: string | undefined, expectedToken: string): boolean {
-  if (!authHeader || !expectedToken) return false
-  const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7) : ''
-  return timingSafeEqual(token, expectedToken)
-}
-
 app.post('/api/agent/heartbeat', async (c) => {
-  if (!checkAgentBearer(c.req.header('Authorization'), c.env.AGENT_TOKEN)) {
-    return c.json({ error: 'Token agent invalide.' }, 401)
-  }
+  const agent = await authenticateAgent(c, await c.req.text())
+  if (!agent.ok) return c.json({ error: agent.error }, agent.status)
 
-  const rawBody = await c.req.text()
-  const sig = c.req.header('X-Nemesis-Signature') || ''
-  const validSig = await verifyHmacHex(rawBody, sig, c.env.HMAC_SECRET)
-  if (!validSig) {
-    return c.json({ error: 'Signature HMAC invalide.' }, 401)
-  }
-
-  const data = JSON.parse(rawBody) as {
-    agent_id?: string
-    version?: string
-    watched_folders?: number
-  }
-  const agentId = data.agent_id || 'win-pc-01'
-
+  const { agentId, ownerId, data } = agent
+  const now = nowIso()
   await c.env.DB.prepare(
-    `INSERT INTO agents (agent_id, name, last_seen_at, status, version, watched_folders)
-     VALUES (?, ?, ?, 'online', ?, ?)
+    `INSERT INTO agents (agent_id, name, owner_id, last_seen_at, status, version, watched_folders, created_at)
+     VALUES (?, ?, ?, ?, 'online', ?, ?, ?)
      ON CONFLICT(agent_id) DO UPDATE SET
        last_seen_at = excluded.last_seen_at,
        status = 'online',
        version = excluded.version,
        watched_folders = excluded.watched_folders`
   )
-    .bind(agentId, agentId, nowIso(), data.version || '0.5.0', data.watched_folders ?? 0)
+    .bind(agentId, agentId, ownerId, now, String(data.version || '0.5.0'), Number(data.watched_folders) || 0, now)
     .run()
 
-  return c.json({ ok: true, received_at: nowIso() })
+  return c.json({ ok: true, received_at: now })
 })
 
 app.get('/api/agent/tasks/pending', async (c) => {
-  if (!checkAgentBearer(c.req.header('Authorization'), c.env.AGENT_TOKEN)) {
-    return c.json({ error: 'Token agent invalide.' }, 401)
-  }
+  const agent = await authenticateAgent(c, null)
+  if (!agent.ok) return c.json({ error: agent.error }, agent.status)
 
-  const agentId = c.req.query('agent_id') || 'win-pc-01'
   const { results } = await c.env.DB.prepare(
     `SELECT task_id, idempotency_key, action, payload_json
      FROM tasks
-     WHERE agent_id = ? AND status = 'pending_agent'
+     WHERE agent_id = ? AND owner_id = ? AND status = 'pending_agent'
      ORDER BY created_at ASC
      LIMIT 20`
   )
-    .bind(agentId)
+    .bind(agent.agentId, agent.ownerId)
     .all<{ task_id: string; idempotency_key: string; action: string; payload_json: string }>()
 
   const tasks = results.map((r) => ({
@@ -225,61 +177,52 @@ app.get('/api/agent/tasks/pending', async (c) => {
 })
 
 app.post('/api/agent/tasks/:taskId/result', async (c) => {
-  if (!checkAgentBearer(c.req.header('Authorization'), c.env.AGENT_TOKEN)) {
-    return c.json({ error: 'Token agent invalide.' }, 401)
-  }
-
-  const rawBody = await c.req.text()
-  const sig = c.req.header('X-Nemesis-Signature') || ''
-  if (!(await verifyHmacHex(rawBody, sig, c.env.HMAC_SECRET))) {
-    return c.json({ error: 'Signature HMAC invalide.' }, 401)
-  }
+  const agent = await authenticateAgent(c, await c.req.text())
+  if (!agent.ok) return c.json({ error: agent.error }, agent.status)
 
   const taskId = c.req.param('taskId')
-  const data = JSON.parse(rawBody) as { status?: string; result?: unknown }
-  const status = data.status || 'completed'
+  const status = String(agent.data.status || 'completed')
+  if (!/^[a-z_]{1,32}$/.test(status) || status === 'pending_agent') {
+    return c.json({ error: 'État de tâche invalide.' }, 400)
+  }
 
-  await c.env.DB.prepare(
-    `UPDATE tasks SET status = ?, result_json = ?, completed_at = ? WHERE task_id = ?`
+  const task = await c.env.DB.prepare(
+    'SELECT status FROM tasks WHERE task_id = ? AND agent_id = ? AND owner_id = ?'
   )
-    .bind(status, JSON.stringify(data.result ?? {}), nowIso(), taskId)
-    .run()
+    .bind(taskId, agent.agentId, agent.ownerId)
+    .first<{ status: string }>()
+  if (!task) return c.json({ error: 'Cette tâche n’appartient pas à ce PC.' }, 404)
+
+  // Un renvoi après coupure ne doit pas réécrire une tâche déjà terminée.
+  if (task.status === 'pending_agent' || task.status === 'pending_confirmation') {
+    await c.env.DB.prepare(`UPDATE tasks SET status = ?, result_json = ?, completed_at = ? WHERE task_id = ?`)
+      .bind(status, JSON.stringify(agent.data.result ?? {}), nowIso(), taskId)
+      .run()
+  }
 
   return c.json({ ok: true })
 })
 
 app.post('/api/agent/logs/batch', async (c) => {
-  if (!checkAgentBearer(c.req.header('Authorization'), c.env.AGENT_TOKEN)) {
-    return c.json({ error: 'Token agent invalide.' }, 401)
-  }
+  const agent = await authenticateAgent(c, await c.req.text())
+  if (!agent.ok) return c.json({ error: agent.error }, agent.status)
 
-  const rawBody = await c.req.text()
-  const sig = c.req.header('X-Nemesis-Signature') || ''
-  if (!(await verifyHmacHex(rawBody, sig, c.env.HMAC_SECRET))) {
-    return c.json({ error: 'Signature HMAC invalide.' }, 401)
-  }
-
-  const data = JSON.parse(rawBody) as {
-    agent_id?: string
-    logs?: Array<{
-      level: string
-      event_type: string
-      message: string
-      details?: unknown
-      created_at?: string
-    }>
-  }
-
-  const agentId = data.agent_id || 'win-pc-01'
-  const logs = Array.isArray(data.logs) ? data.logs : []
+  const logs = (Array.isArray(agent.data.logs) ? agent.data.logs : []) as Array<{
+    level?: string
+    event_type?: string
+    message?: string
+    details?: unknown
+    created_at?: string
+  }>
 
   for (const entry of logs) {
     await c.env.DB.prepare(
-      `INSERT INTO activity_logs (source, agent_id, level, event_type, message, details_json, created_at)
-       VALUES ('agent', ?, ?, ?, ?, ?, ?)`
+      `INSERT INTO activity_logs (source, owner_id, agent_id, level, event_type, message, details_json, created_at)
+       VALUES ('agent', ?, ?, ?, ?, ?, ?, ?)`
     )
       .bind(
-        agentId,
+        agent.ownerId,
+        agent.agentId,
         entry.level || 'INFO',
         entry.event_type || 'agent_event',
         entry.message || '',
@@ -293,27 +236,100 @@ app.post('/api/agent/logs/batch', async (c) => {
 })
 
 // ---------------------------------------------------------------------------
+// 3b. Mes PC : liste, enregistrement, nouvelles clés, retrait
+// ---------------------------------------------------------------------------
+app.get('/api/agents', async (c) => {
+  const ttl = Number(c.env.AGENT_ONLINE_TTL_SECONDS || 90)
+  const { results } = await c.env.DB.prepare(
+    `SELECT a.agent_id, a.name, a.last_seen_at, a.version, a.watched_folders, a.revoked_at,
+            a.key_nonce IS NOT NULL AS own_keys,
+            (SELECT COUNT(*) FROM tasks t
+              WHERE t.agent_id = a.agent_id AND t.owner_id = a.owner_id AND t.status = 'pending_agent') AS pending_tasks
+     FROM agents a WHERE a.owner_id = ? ORDER BY a.revoked_at IS NOT NULL, a.name`
+  )
+    .bind(c.get('user').sub)
+    .all<{ last_seen_at: string | null; revoked_at: string | null; own_keys: number }>()
+
+  return c.json({
+    agents: results.map((a) => ({
+      ...a,
+      own_keys: Boolean(a.own_keys),
+      online: !a.revoked_at && isOnline(a.last_seen_at, ttl),
+    })),
+  })
+})
+
+app.post('/api/agents', async (c) => {
+  const body = await c.req.json<{ name?: string }>().catch(() => null)
+  const name = String(body?.name ?? '').trim()
+  if (!name || name.length > 60) return c.json({ error: 'Donne un nom à ce PC (60 caractères au plus).' }, 400)
+
+  const agentId = `pc-${randomHex(6)}`
+  const nonce = randomHex(16)
+  await c.env.DB.prepare(
+    `INSERT INTO agents (agent_id, name, owner_id, key_nonce, created_at) VALUES (?, ?, ?, ?, ?)`
+  )
+    .bind(agentId, name, c.get('user').sub, nonce, nowIso())
+    .run()
+
+  // Seule fois où les clés sont affichées.
+  return c.json({ ok: true, agent_id: agentId, name, ...(await agentKeys(c.env, agentId, nonce)) }, 201)
+})
+
+/** Donne ses propres clés à un PC (ancien PC au jeton commun, ou clés perdues). Les anciennes cessent de marcher. */
+app.post('/api/agents/:id/keys', async (c) => {
+  const id = c.req.param('id')
+  const nonce = randomHex(16)
+  const res = await c.env.DB.prepare(
+    `UPDATE agents SET key_nonce = ?, revoked_at = NULL WHERE agent_id = ? AND owner_id = ?`
+  )
+    .bind(nonce, id, c.get('user').sub)
+    .run()
+  if (!res.meta.changes) return c.json({ error: 'PC introuvable.' }, 404)
+  return c.json({ ok: true, agent_id: id, ...(await agentKeys(c.env, id, nonce)) })
+})
+
+app.post('/api/agents/:id/revoke', async (c) => {
+  const id = c.req.param('id')
+  const owner = c.get('user').sub
+  const res = await c.env.DB.prepare(
+    `UPDATE agents SET revoked_at = ?, status = 'offline' WHERE agent_id = ? AND owner_id = ? AND revoked_at IS NULL`
+  )
+    .bind(nowIso(), id, owner)
+    .run()
+  if (!res.meta.changes) return c.json({ error: 'PC introuvable.' }, 404)
+  await c.env.DB.prepare(
+    `UPDATE tasks SET status = 'rejected', result_json = ?, completed_at = ?
+     WHERE agent_id = ? AND owner_id = ? AND status IN ('pending_agent', 'pending_confirmation')`
+  )
+    .bind(JSON.stringify({ error: 'PC retiré du hub.' }), nowIso(), id, owner)
+    .run()
+  return c.json({ ok: true })
+})
+
+// ---------------------------------------------------------------------------
 // 4. Endpoints Tableau de bord, Activités & Dispatch de tâches
 // ---------------------------------------------------------------------------
 app.get('/api/dashboard/summary', async (c) => {
   const ttl = Number(c.env.AGENT_ONLINE_TTL_SECONDS || 90)
-  const agent = await isAgentCurrentlyOnline(c.env.DB, ttl)
+  const owner = c.get('user').sub
+  const agent = await isAgentCurrentlyOnline(c.env.DB, ttl, owner)
 
   const autoStats = await c.env.DB.prepare(
     `SELECT
        COUNT(*) AS total,
        SUM(CASE WHEN enabled = 1 THEN 1 ELSE 0 END) AS active,
        SUM(CASE WHEN enabled = 0 THEN 1 ELSE 0 END) AS paused
-     FROM automations`
-  ).first<{ total: number; active: number | null; paused: number | null }>()
+     FROM automations WHERE owner_id = ?`
+  ).bind(owner).first<{ total: number; active: number | null; paused: number | null }>()
 
   const taskStats = await c.env.DB.prepare(
     `SELECT
        COUNT(*) AS total_tasks,
        SUM(CASE WHEN status = 'completed' THEN 1 ELSE 0 END) AS completed_tasks,
        SUM(CASE WHEN status = 'pending_agent' THEN 1 ELSE 0 END) AS pending_tasks
-     FROM tasks`
-  ).first<{ total_tasks: number; completed_tasks: number | null; pending_tasks: number | null }>()
+     FROM tasks WHERE owner_id = ?`
+  ).bind(owner).first<{ total_tasks: number; completed_tasks: number | null; pending_tasks: number | null }>()
 
   const totalTasks = taskStats?.total_tasks || 0
   const completedTasks = taskStats?.completed_tasks || 0
@@ -322,17 +338,19 @@ app.get('/api/dashboard/summary', async (c) => {
   const { results: recentLogs } = await c.env.DB.prepare(
     `SELECT id, source, agent_id, level, event_type, message, created_at
      FROM activity_logs
+     WHERE owner_id = ?
      ORDER BY id DESC
      LIMIT 8`
-  ).all()
+  ).bind(owner).all()
 
   const { results: chartRows } = await c.env.DB.prepare(
     `SELECT substr(created_at, 1, 10) AS day, COUNT(*) AS count
      FROM activity_logs
+     WHERE owner_id = ?
      GROUP BY day
      ORDER BY day DESC
      LIMIT 7`
-  ).all<{ day: string; count: number }>()
+  ).bind(owner).all<{ day: string; count: number }>()
 
   return c.json({
     automations: {
@@ -360,23 +378,24 @@ app.get('/api/activity', async (c) => {
   const statusFilter = c.req.query('status')
 
   let tasksQuery = `SELECT task_id, idempotency_key, agent_id, action, payload_json, status, result_json, created_at, completed_at
-                    FROM tasks`
-  const bindings: string[] = []
+                    FROM tasks WHERE owner_id = ?`
+  const owner = c.get('user').sub
+  const bindings: string[] = [owner]
   if (statusFilter && statusFilter !== 'all') {
-    tasksQuery += ` WHERE status = ?`
+    tasksQuery += ` AND status = ?`
     bindings.push(statusFilter)
   }
   tasksQuery += ` ORDER BY created_at DESC LIMIT 50`
 
-  const stmt = c.env.DB.prepare(tasksQuery)
-  const { results: tasks } = bindings.length ? await stmt.bind(...bindings).all() : await stmt.all()
+  const { results: tasks } = await c.env.DB.prepare(tasksQuery).bind(...bindings).all()
 
   const { results: logs } = await c.env.DB.prepare(
     `SELECT id, source, agent_id, level, event_type, message, details_json, created_at
      FROM activity_logs
+     WHERE owner_id = ?
      ORDER BY id DESC
      LIMIT 50`
-  ).all()
+  ).bind(owner).all()
 
   return c.json({ tasks, logs })
 })
@@ -390,21 +409,24 @@ app.post('/api/tasks/dispatch', async (c) => {
     return c.json({ error: 'Action invalide ou non autorisée.' }, 400)
   }
 
-  const taskId = `task-${crypto.randomUUID().slice(0, 12)}`
-  const agentId = body.agent_id || 'win-pc-01'
+  const owner = c.get('user').sub
+  const target = await resolveTarget(c.env.DB, owner, body.agent_id)
+  if (!target.ok) return c.json({ error: target.error }, target.status)
+  const agentId = target.agentId
+  const taskId = await queueTask(c.env.DB, {
+    prefix: 'task',
+    ownerId: owner,
+    agentId,
+    action: body.action,
+    payloadJson: JSON.stringify(body.payload || {}),
+  })
 
   await c.env.DB.prepare(
-    `INSERT INTO tasks (task_id, idempotency_key, agent_id, action, payload_json, status, created_at)
-     VALUES (?, ?, ?, ?, ?, 'pending_agent', ?)`
-  )
-    .bind(taskId, taskId, agentId, body.action, JSON.stringify(body.payload || {}), nowIso())
-    .run()
-
-  await c.env.DB.prepare(
-    `INSERT INTO activity_logs (source, agent_id, level, event_type, message, details_json, created_at)
-     VALUES ('cloud', ?, 'INFO', 'task_queued', ?, ?, ?)`
+    `INSERT INTO activity_logs (source, owner_id, agent_id, level, event_type, message, details_json, created_at)
+     VALUES ('cloud', ?, ?, 'INFO', 'task_queued', ?, ?, ?)`
   )
     .bind(
+      owner,
       agentId,
       `Tâche '${body.action}' mise en file d'attente pour ${agentId}`,
       JSON.stringify({ task_id: taskId }),
@@ -412,7 +434,7 @@ app.post('/api/tasks/dispatch', async (c) => {
     )
     .run()
 
-  return c.json({ ok: true, task_id: taskId, status: 'pending_agent' }, 201)
+  return c.json({ ok: true, task_id: taskId, agent_id: agentId, status: 'pending_agent' }, 201)
 })
 
 // ---------------------------------------------------------------------------
@@ -420,10 +442,11 @@ app.post('/api/tasks/dispatch', async (c) => {
 // ---------------------------------------------------------------------------
 app.get('/api/automations', async (c) => {
   const { results } = await c.env.DB.prepare(
-    `SELECT id, name, description, target, action, payload_json, cron_expr, enabled, last_run_at, created_at
+    `SELECT id, name, description, target, action, payload_json, cron_expr, enabled, last_run_at, created_at, agent_id
      FROM automations
+     WHERE owner_id = ?
      ORDER BY created_at DESC`
-  ).all()
+  ).bind(c.get('user').sub).all()
   return c.json({ automations: results })
 })
 
@@ -436,6 +459,7 @@ app.post('/api/automations', async (c) => {
       action?: string
       payload?: Record<string, unknown>
       cron_expr?: string | null
+      agent_id?: string | null
     }>()
     .catch(() => null)
 
@@ -448,12 +472,18 @@ app.post('/api/automations', async (c) => {
     return c.json({ error: `Action agent non autorisée : ${body.action}` }, 400)
   }
 
+  const owner = c.get('user').sub
+  if (body.agent_id) {
+    const chosen = await resolveTarget(c.env.DB, owner, body.agent_id)
+    if (!chosen.ok) return c.json({ error: chosen.error }, chosen.status)
+  }
+
   const id = `auto-${crypto.randomUUID().slice(0, 10)}`
   const created = nowIso()
 
   await c.env.DB.prepare(
-    `INSERT INTO automations (id, name, description, target, action, payload_json, cron_expr, enabled, created_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?)`
+    `INSERT INTO automations (id, name, description, target, action, payload_json, cron_expr, enabled, created_at, owner_id, agent_id)
+     VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?)`
   )
     .bind(
       id,
@@ -463,15 +493,17 @@ app.post('/api/automations', async (c) => {
       body.action,
       JSON.stringify(body.payload || {}),
       body.cron_expr || null,
-      created
+      created,
+      owner,
+      body.agent_id || null
     )
     .run()
 
   await c.env.DB.prepare(
-    `INSERT INTO activity_logs (source, level, event_type, message, details_json, created_at)
-     VALUES ('cloud', 'INFO', 'automation_created', ?, ?, ?)`
+    `INSERT INTO activity_logs (source, owner_id, level, event_type, message, details_json, created_at)
+     VALUES ('cloud', ?, 'INFO', 'automation_created', ?, ?, ?)`
   )
-    .bind(`Automatisation créée : ${body.name.trim()}`, JSON.stringify({ automation_id: id }), created)
+    .bind(owner, `Automatisation créée : ${body.name.trim()}`, JSON.stringify({ automation_id: id }), created)
     .run()
 
   return c.json({ ok: true, id }, 201)
@@ -479,50 +511,76 @@ app.post('/api/automations', async (c) => {
 
 app.patch('/api/automations/:id', async (c) => {
   const id = c.req.param('id')
-  const body = await c.req.json<{ enabled?: boolean }>().catch(() => null)
-  if (typeof body?.enabled !== 'boolean') {
-    return c.json({ error: 'Champ enabled (boolean) requis.' }, 400)
+  const owner = c.get('user').sub
+  const body = await c.req.json<{ enabled?: boolean; agent_id?: string | null }>().catch(() => null)
+  const hasEnabled = typeof body?.enabled === 'boolean'
+  const hasAgent = body?.agent_id === null || typeof body?.agent_id === 'string'
+  if (!body || (!hasEnabled && !hasAgent)) {
+    return c.json({ error: 'Champ enabled ou agent_id requis.' }, 400)
+  }
+  if (body.agent_id) {
+    const chosen = await resolveTarget(c.env.DB, owner, body.agent_id)
+    if (!chosen.ok) return c.json({ error: chosen.error }, chosen.status)
   }
 
-  await c.env.DB.prepare(`UPDATE automations SET enabled = ? WHERE id = ?`)
-    .bind(body.enabled ? 1 : 0, id)
+  const res = await c.env.DB.prepare(
+    `UPDATE automations SET
+       enabled = CASE WHEN ? THEN ? ELSE enabled END,
+       agent_id = CASE WHEN ? THEN ? ELSE agent_id END
+     WHERE id = ? AND owner_id = ?`
+  )
+    .bind(hasEnabled ? 1 : 0, body.enabled ? 1 : 0, hasAgent ? 1 : 0, body.agent_id || null, id, owner)
     .run()
+  if (!res.meta.changes) return c.json({ error: 'Automatisation introuvable.' }, 404)
 
-  return c.json({ ok: true, id, enabled: body.enabled })
+  return c.json({ ok: true, id, enabled: body.enabled, agent_id: body.agent_id })
 })
 
 app.post('/api/automations/:id/run', async (c) => {
+  const owner = c.get('user').sub
   const id = c.req.param('id')
   const auto = await c.env.DB.prepare(
-    `SELECT id, name, target, action, payload_json FROM automations WHERE id = ?`
+    `SELECT id, name, target, action, payload_json, agent_id FROM automations WHERE id = ? AND owner_id = ?`
   )
-    .bind(id)
-    .first<{ id: string; name: string; target: string; action: string; payload_json: string }>()
+    .bind(id, owner)
+    .first<{
+      id: string
+      name: string
+      target: string
+      action: string
+      payload_json: string
+      agent_id: string | null
+    }>()
 
   if (!auto) {
     return c.json({ error: 'Automatisation introuvable.' }, 404)
   }
 
   const ts = nowIso()
-  await c.env.DB.prepare(`UPDATE automations SET last_run_at = ? WHERE id = ?`).bind(ts, id).run()
+  const markRun = () =>
+    c.env.DB.prepare(`UPDATE automations SET last_run_at = ? WHERE id = ?`).bind(ts, id).run()
 
   if (auto.target === 'agent') {
-    const taskId = `task-${crypto.randomUUID().slice(0, 12)}`
-    await c.env.DB.prepare(
-      `INSERT INTO tasks (task_id, idempotency_key, automation_id, agent_id, action, payload_json, status, created_at)
-       VALUES (?, ?, ?, 'win-pc-01', ?, ?, 'pending_agent', ?)`
-    )
-      .bind(taskId, taskId, id, auto.action, auto.payload_json, ts)
-      .run()
-
-    return c.json({ ok: true, task_id: taskId, status: 'pending_agent' })
+    const target = await resolveTarget(c.env.DB, owner, auto.agent_id)
+    if (!target.ok) return c.json({ error: target.error }, target.status)
+    await markRun()
+    const taskId = await queueTask(c.env.DB, {
+      prefix: 'task',
+      ownerId: owner,
+      agentId: target.agentId,
+      action: auto.action,
+      payloadJson: auto.payload_json,
+      automationId: id,
+    })
+    return c.json({ ok: true, task_id: taskId, agent_id: target.agentId, status: 'pending_agent' })
   }
+  await markRun()
 
   await c.env.DB.prepare(
-    `INSERT INTO activity_logs (source, level, event_type, message, details_json, created_at)
-     VALUES ('cloud', 'INFO', 'cloud_automation_run', ?, ?, ?)`
+    `INSERT INTO activity_logs (source, owner_id, level, event_type, message, details_json, created_at)
+     VALUES ('cloud', ?, 'INFO', 'cloud_automation_run', ?, ?, ?)`
   )
-    .bind(`Automatisation cloud exécutée : ${auto.name}`, auto.payload_json, ts)
+    .bind(owner, `Automatisation cloud exécutée : ${auto.name}`, auto.payload_json, ts)
     .run()
 
   return c.json({ ok: true, status: 'completed' })
@@ -530,7 +588,9 @@ app.post('/api/automations/:id/run', async (c) => {
 
 app.delete('/api/automations/:id', async (c) => {
   const id = c.req.param('id')
-  await c.env.DB.prepare(`DELETE FROM automations WHERE id = ?`).bind(id).run()
+  await c.env.DB.prepare(`DELETE FROM automations WHERE id = ? AND owner_id = ?`)
+    .bind(id, c.get('user').sub)
+   .run()
   return c.json({ ok: true })
 })
 
@@ -543,7 +603,7 @@ app.post('/api/webhooks/activepieces/:automationId', async (c) => {
 
   const automationId = c.req.param('automationId')
   const auto = await c.env.DB.prepare(
-    `SELECT id, name, target, action, payload_json, enabled FROM automations WHERE id = ?`
+    `SELECT id, name, target, action, payload_json, enabled, owner_id, agent_id FROM automations WHERE id = ?`
   )
     .bind(automationId)
     .first<{
@@ -553,23 +613,27 @@ app.post('/api/webhooks/activepieces/:automationId', async (c) => {
       action: string
       payload_json: string
       enabled: number
+      owner_id: string
+      agent_id: string | null
     }>()
 
   if (!auto) return c.json({ error: 'Automatisation introuvable.' }, 404)
   if (!auto.enabled) return c.json({ error: 'Automatisation en pause.' }, 409)
 
-  const ts = nowIso()
-  await c.env.DB.prepare(`UPDATE automations SET last_run_at = ? WHERE id = ?`)
-    .bind(ts, automationId)
-    .run()
+  const target = await resolveTarget(c.env.DB, auto.owner_id, auto.agent_id)
+  if (!target.ok) return c.json({ error: target.error }, target.status)
 
-  const taskId = `wh-${crypto.randomUUID().slice(0, 12)}`
-  await c.env.DB.prepare(
-    `INSERT INTO tasks (task_id, idempotency_key, automation_id, agent_id, action, payload_json, status, created_at)
-     VALUES (?, ?, ?, 'win-pc-01', ?, ?, 'pending_agent', ?)`
-  )
-    .bind(taskId, taskId, automationId, auto.action, auto.payload_json, ts)
+  await c.env.DB.prepare(`UPDATE automations SET last_run_at = ? WHERE id = ?`)
+    .bind(nowIso(), automationId)
     .run()
+  const taskId = await queueTask(c.env.DB, {
+    prefix: 'wh',
+    ownerId: auto.owner_id,
+    agentId: target.agentId,
+    action: auto.action,
+    payloadJson: auto.payload_json,
+    automationId,
+  })
 
   return c.json({ ok: true, task_id: taskId, queued_for_agent: true })
 })
@@ -578,13 +642,20 @@ app.post('/api/webhooks/activepieces/:automationId', async (c) => {
 // 5b. Export de sauvegarde D1 (JSON)
 // ---------------------------------------------------------------------------
 app.get('/api/backup/export', async (c) => {
-  const { results: automations } = await c.env.DB.prepare('SELECT * FROM automations').all()
+  const owner = c.get('user').sub
+  const { results: automations } = await c.env.DB.prepare('SELECT * FROM automations WHERE owner_id = ?')
+    .bind(owner)
+    .all()
   const { results: tasks } = await c.env.DB.prepare(
-    'SELECT * FROM tasks ORDER BY created_at DESC LIMIT 500'
-  ).all()
+    'SELECT * FROM tasks WHERE owner_id = ? ORDER BY created_at DESC LIMIT 500'
+  )
+    .bind(owner)
+    .all()
   const { results: logs } = await c.env.DB.prepare(
-    'SELECT * FROM activity_logs ORDER BY id DESC LIMIT 500'
-  ).all()
+    'SELECT * FROM activity_logs WHERE owner_id = ? ORDER BY id DESC LIMIT 500'
+  )
+    .bind(owner)
+    .all()
 
   return c.json({
     exported_at: nowIso(),
@@ -645,10 +716,10 @@ app.post('/api/ai/generate-workflow', async (c) => {
     }
     const model = body.model || 'gemini-3.5-flash-lite'
     const resp = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`,
+      `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
       {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
         body: JSON.stringify({
           systemInstruction: { parts: [{ text: systemInstruction }] },
           contents: [{ role: 'user', parts: [{ text: body.userPrompt }] }],
@@ -674,7 +745,7 @@ app.post('/api/ai/generate-workflow', async (c) => {
         400
       )
     }
-    const model = body.model || 'llama-3.3-70b-versatile'
+    const model = body.model || 'openai/gpt-oss-120b'
     const resp = await fetch('https://api.groq.com/openai/v1/chat/completions', {
       method: 'POST',
       headers: {
@@ -728,7 +799,7 @@ export default {
 
     // Récupère les automatisations actives avec une planification Cron
     const { results: scheduledAutos } = await env.DB.prepare(
-      `SELECT id, name, target, action, payload_json, last_run_at
+      `SELECT id, name, target, action, payload_json, last_run_at, owner_id, agent_id
        FROM automations
        WHERE enabled = 1 AND cron_expr IS NOT NULL AND cron_expr != ''`
     ).all<{
@@ -738,6 +809,8 @@ export default {
       action: string
       payload_json: string
       last_run_at: string | null
+      owner_id: string
+      agent_id: string | null
     }>()
 
     let queuedCount = 0
@@ -750,19 +823,34 @@ export default {
         }
       }
 
-      await env.DB.prepare(`UPDATE automations SET last_run_at = ? WHERE id = ?`)
-        .bind(ts, auto.id)
-        .run()
-
-      if (auto.target === 'agent') {
-        const taskId = `cron-${crypto.randomUUID().slice(0, 12)}`
-        await env.DB.prepare(
-          `INSERT INTO tasks (task_id, idempotency_key, automation_id, agent_id, action, payload_json, status, created_at)
-           VALUES (?, ?, ?, 'win-pc-01', ?, ?, 'pending_agent', ?)`
-        )
-          .bind(taskId, taskId, auto.id, auto.action, auto.payload_json, ts)
-          .run()
-        queuedCount++
+      try {
+        if (auto.target === 'agent') {
+          // PC éteint : une seule tâche attend son retour, pas une par heure.
+          const waiting = await env.DB.prepare(
+            `SELECT 1 FROM tasks WHERE automation_id = ? AND status = 'pending_agent' LIMIT 1`
+          )
+            .bind(auto.id)
+            .first()
+          if (waiting) continue
+          const target = await resolveTarget(env.DB, auto.owner_id, auto.agent_id)
+          if (!target.ok) {
+            console.warn(`Automatisation ${auto.id} ignorée : ${target.error}`)
+            continue
+          }
+          await queueTask(env.DB, {
+            prefix: 'cron',
+            ownerId: auto.owner_id,
+            agentId: target.agentId,
+            action: auto.action,
+            payloadJson: auto.payload_json,
+            automationId: auto.id,
+          })
+          queuedCount++
+        }
+        await env.DB.prepare(`UPDATE automations SET last_run_at = ? WHERE id = ?`).bind(ts, auto.id).run()
+      } catch (error) {
+        // Une automatisation en panne ne doit pas arrêter celles des autres PC.
+        console.error(`Automatisation ${auto.id} en échec`, error)
       }
     }
 
